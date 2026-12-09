@@ -136,7 +136,7 @@ export function FicheOverlay<T extends string>({
       <div className="flex-1 overflow-y-auto scrollbar-thin p-4 sm:p-6">{children}</div>
 
       {piedDePage && (
-        <footer className="shrink-0 border-t border-border bg-muted/40 px-4 py-2.5 sm:px-6">
+        <footer data-full-page-actions={pleinePage || undefined} className="shrink-0 border-t border-border bg-muted/40 px-4 py-2.5 sm:px-6">
           {piedDePage}
         </footer>
       )}

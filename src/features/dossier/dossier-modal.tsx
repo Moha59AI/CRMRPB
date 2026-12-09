@@ -418,7 +418,7 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
       nombreModifications={brouillon.champsModifies.length}
       champs={brouillon.champsModifies.map((c) => LIBELLE_CHAMP_LEAD[c] ?? String(c))}
       enCours={majLead.isPending}
-      onEnregistrer={enregistrer}
+      onEnregistrer={() => enregistrer()}
       onAnnuler={brouillon.annuler}
     />
   ) : etat.mode === 'relance' ? (
