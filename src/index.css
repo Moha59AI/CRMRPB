@@ -866,3 +866,11 @@
 .atelier-3d canvas {
   touch-action: none !important;
 }
+
+/* Laisser accessibles les actions de la fiche ouverte directement par son URL. */
+main:has([data-full-page-actions]) [data-copilot-radar] {
+  bottom: calc(12rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 768px) {
+  main:has([data-full-page-actions]) [data-copilot-radar] { bottom: 5.5rem; }
+}

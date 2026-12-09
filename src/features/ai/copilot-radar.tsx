@@ -323,7 +323,7 @@ export function CopilotRadar() {
   if (!profile) return null;
 
   return (
-    <div className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-40 md:bottom-6">
+    <div data-copilot-radar className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] right-4 z-40 md:bottom-6">
       {open && (
         <section
           aria-label="Centre d’action du copilote"

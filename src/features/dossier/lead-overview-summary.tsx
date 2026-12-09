@@ -13,6 +13,7 @@ import { lienItineraire } from '@/services/adresse-service';
 import { LIBELLE_VITRAGE } from '@/features/leads/lead-shared';
 import { LeadAddressFields, type ValeurAdresseLead } from '@/features/leads/lead-address-fields';
 import { ChampAssureur } from '@/features/leads/champ-assureur';
+import { GiftGuideDialog } from './gift-guide-dialog';
 import type { GlassType, Lead } from '@/types';
 
 interface ResumeItemProps {
@@ -347,17 +348,18 @@ function AssuranceEditor({ lead, onUpdate, disabled }: LeadOverviewSummaryProps)
               const value = event.target.value;
               onUpdate({
                 franchise_amount: value === '' ? null : Number(value),
-                franchise_type: value === '' ? null : 'euro',
+                franchise_type: value === '' ? null : (lead.franchise_type ?? 'euro'),
               });
             }}
           />
-          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">€</span>
+          <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{lead.franchise_type === 'percent' ? '%' : '€'}</span>
         </div>
       </div>
       <div className="sm:col-span-2">
         <ChampResume id={`resume-${lead.id}-offre`} label="Cadeau / offre"
           value={lead.offer ?? ''} disabled={disabled}
           onChange={(value) => onUpdate({ offer: value })} />
+        <GiftGuideDialog key={lead.id} lead={lead} disabled={disabled} onChoose={offer => onUpdate({ offer })} />
       </div>
     </div>
   );
