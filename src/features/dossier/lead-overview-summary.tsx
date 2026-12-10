@@ -14,7 +14,8 @@ import { LIBELLE_VITRAGE } from '@/features/leads/lead-shared';
 import { LeadAddressFields, type ValeurAdresseLead } from '@/features/leads/lead-address-fields';
 import { ChampAssureur } from '@/features/leads/champ-assureur';
 import { GiftGuideDialog } from './gift-guide-dialog';
-import type { GlassType, Lead } from '@/types';
+import { OnifyVehicleDetails } from './onify-vehicle-details';
+import type { GlassType, Lead, WindscreenCase } from '@/types';
 
 interface ResumeItemProps {
   icone: typeof Phone;
@@ -26,11 +27,12 @@ interface ResumeItemProps {
 
 interface LeadOverviewSummaryProps {
   lead: Lead;
+  onifyCase?: WindscreenCase | null;
   onUpdate: (updates: Partial<Lead>) => void;
   disabled?: boolean;
 }
 
-export function LeadOverviewSummary({ lead, onUpdate, disabled }: LeadOverviewSummaryProps) {
+export function LeadOverviewSummary({ lead, onifyCase, onUpdate, disabled }: LeadOverviewSummaryProps) {
   const adresseDifferente = Boolean(
     lead.intervention_address || lead.intervention_postal_code || lead.intervention_city,
   );
@@ -107,7 +109,7 @@ export function LeadOverviewSummary({ lead, onUpdate, disabled }: LeadOverviewSu
           titre="Véhicule et vitrage"
           incomplet={!lead.vehicle_registration || !lead.glass_type}
         >
-          <VehiculeEditor lead={lead} onUpdate={onUpdate} disabled={disabled} />
+          <VehiculeEditor lead={lead} onUpdate={onUpdate} disabled={disabled} onifyCase={onifyCase} />
         </ResumeItem>
 
         <ResumeItem
@@ -133,7 +135,7 @@ export function LeadOverviewSummary({ lead, onUpdate, disabled }: LeadOverviewSu
       </div>
 
       <div className="border-t border-primary/15 bg-primary/5 px-3 py-2 text-xs text-muted-foreground sm:px-4">
-        Les champs sont toujours modifiables. Les changements restent en brouillon jusqu’à ce que vous appuyiez sur « Enregistrer ».
+        Les champs de saisie restent modifiables. Les changements restent en brouillon jusqu’à ce que vous appuyiez sur « Enregistrer ».
       </div>
 
       <div className={cn(
@@ -193,7 +195,7 @@ function ContactEditor({ lead, onUpdate, disabled }: LeadOverviewSummaryProps) {
   );
 }
 
-function VehiculeEditor({ lead, onUpdate, disabled }: LeadOverviewSummaryProps) {
+function VehiculeEditor({ lead, onifyCase, onUpdate, disabled }: LeadOverviewSummaryProps) {
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <ChampResume id={`resume-${lead.id}-immatriculation`} label="Immatriculation"
@@ -236,6 +238,11 @@ function VehiculeEditor({ lead, onUpdate, disabled }: LeadOverviewSummaryProps) 
           </SelectContent>
         </Select>
       </div>
+      {onifyCase && (
+        <div className="sm:col-span-2">
+          <OnifyVehicleDetails dossier={onifyCase} registration={lead.vehicle_registration} />
+        </div>
+      )}
     </div>
   );
 }

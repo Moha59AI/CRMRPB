@@ -50,7 +50,7 @@ test('la fiche Lead reste modifiable apres l enrichissement Onify', async () => 
   assert.match(migration, /grant execute on function public\.mettre_a_jour_dossier_glass\(uuid, jsonb\)/);
   assert.match(unifiedMigration, /intervention_address = coalesce\([\s\S]*?lead\.intervention_address/);
   assert.match(unifiedMigration, /offer = coalesce\([\s\S]*?lead\.offer/);
-  assert.match(overview, /Les champs sont toujours modifiables/);
+  assert.match(overview, /Les champs de saisie restent modifiables/);
   assert.match(overview, /onUpdate\(\{ insurance: value \}\)/);
   assert.match(overview, /franchise_amount: value === '' \? null : Number\(value\)/);
   assert.match(overview, /onUpdate\(\{ offer: value \}\)/);

@@ -11,11 +11,12 @@ const require = createRequire(import.meta.url);
 const sources = await Promise.all([
   readFile(new URL('../src/features/dossier/onify-vehicle-details.tsx', import.meta.url), 'utf8'),
   readFile(new URL('../src/features/dossier/onify-glass-handoff.tsx', import.meta.url), 'utf8'),
+  readFile(new URL('../src/features/dossier/lead-overview-summary.tsx', import.meta.url), 'utf8'),
 ]);
 const compiler = (source) => ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
-const [panelJs, handoffJs] = sources.map(compiler);
+const [detailsJs, handoffJs, summaryJs] = sources.map(compiler);
 
 function charger(code, modules = {}) {
   const module = { exports: {} };
@@ -26,7 +27,7 @@ function charger(code, modules = {}) {
   return module.exports;
 }
 
-const { OnifyVehicleDetailsPanel } = charger(panelJs);
+const { OnifyVehicleDetails } = charger(detailsJs);
 const dossier = {
   id: 'case-test',
   onify_reference: 'GLASS-TEST',
@@ -35,19 +36,17 @@ const dossier = {
   onify_vehicle_model: 'Clio',
   onify_synced_at: '2026-12-10T09:00:00Z',
 };
-const afficher = (modifications = {}) => renderToStaticMarkup(
-  createElement(OnifyVehicleDetailsPanel, { dossier: { ...dossier, ...modifications } }),
+const afficher = (modifications = {}, registration = dossier.onify_vehicle_registration) => renderToStaticMarkup(
+  createElement(OnifyVehicleDetails, { dossier: { ...dossier, ...modifications }, registration }),
 );
 
-test('les anciennes fiches gardent leur vehicule Onify sans details JSON', () => {
+test('les anciennes fiches sans details JSON gardent les champs techniques sans ajouter un bloc vehicule', () => {
   const html = afficher();
-  assert.match(html, /Véhicule Onify/);
-  assert.match(html, /AA-123-BB/);
-  assert.match(html, /Renault/);
-  assert.match(html, /Clio/);
   assert.match(html, /VIN \/ numéro de série/);
   assert.match(html, /Non renseigné/);
   assert.doesNotMatch(html, /Détails techniques/);
+  assert.doesNotMatch(html, /Véhicule Onify|<section|<h[1-6]|Immatriculation|Marque|Modèle|AA-123-BB|Renault|Clio/);
+  assert.match(html, /Caractéristiques importées d’Onify/);
   assert.match(html, /datetime="2026-12-10T09:00:00Z"/i);
 });
 
@@ -58,12 +57,12 @@ test('les details importes affichent VIN, annee et kilometrage formate', () => {
       registration: 'CC-456-DD', make: 'Peugeot', model: '308',
       vin: 'VF3SYNTHETIC000001', year: '2019', mileage: '142600',
     },
-  });
-  for (const valeur of ['CC-456-DD', 'Peugeot', '308', 'VF3SYNTHETIC000001', '2019']) {
+  }, 'CC-456-DD');
+  for (const valeur of ['VF3SYNTHETIC000001', '2019']) {
     assert.ok(html.includes(valeur), valeur);
   }
   assert.match(html, /142\s600 km/);
-  assert.doesNotMatch(html, /AA-123-BB|Renault|Clio/);
+  assert.doesNotMatch(html, /AA-123-BB|Renault|Clio|CC-456-DD|Peugeot|308/);
   assert.match(html, /break-all font-mono/);
   assert.match(html, /Kilométrage renseigné/);
 });
@@ -80,11 +79,10 @@ test('un kilometrage nul reste une valeur et une unite deja fournie nest pas dou
   assert.doesNotMatch(afficher({ onify_vehicle_details: { mileage: '100 000 km' } }), /km km/);
 });
 
-test('les champs vides se replient sur les champs Onify historiques', () => {
+test('les champs techniques inconnus restent explicites sans dupliquer lidentite du vehicule', () => {
   const html = afficher({ onify_vehicle_details: { registration: '  ', make: null, model: '' } });
-  assert.match(html, /AA-123-BB/);
-  assert.match(html, /Renault/);
-  assert.match(html, /Clio/);
+  assert.equal((html.match(/Non renseigné/g) ?? []).length, 3);
+  assert.doesNotMatch(html, /AA-123-BB|Renault|Clio|Immatriculation|Marque|Modèle/);
 });
 
 test('un changement de plaque masque les details techniques et le VIN de lancien vehicule', () => {
@@ -95,18 +93,16 @@ test('un changement de plaque masque les details techniques et le VIN de lancien
     },
     onify_vehicle_synced_at: '2026-12-10T11:00:00Z',
   });
-  assert.match(html, /AA-123-BB/);
-  assert.match(html, /Renault/);
-  assert.match(html, /Clio/);
+  assert.match(html, /Non renseigné/);
   assert.doesNotMatch(html, /CC-456-DD|Peugeot|308|VF3ANCIEN00000001|2019|142\s600|Diesel|Détails techniques/);
   assert.match(html, /datetime="2026-12-10T09:00:00Z"/i);
   assert.doesNotMatch(html, /datetime="2026-12-10T11:00:00Z"/i);
 });
 
-test('la meme plaque avec espaces, tirets et casse differents conserve les details techniques', () => {
+test('la meme plaque importee et saisie avec espaces, tirets et casse differents conserve les details techniques', () => {
   const html = afficher({
     onify_vehicle_details: { registration: 'aa 123 bb', vin: 'VF1SYNTHETIC00001', fuel: 'Essence' },
-  });
+  }, 'aA-123 bB');
   assert.match(html, /VF1SYNTHETIC00001/);
   assert.match(html, /Essence/);
   assert.match(html, /Détails techniques/);
@@ -117,9 +113,20 @@ test('une plaque absente du dossier ne masque pas les informations du vehicule i
     onify_vehicle_registration: null,
     onify_vehicle_details: { registration: 'AA-123-BB', vin: 'VF1SYNTHETIC00001' },
   });
-  assert.match(html, /AA-123-BB/);
   assert.match(html, /VF1SYNTHETIC00001/);
 });
+
+const detailsConnus = {
+  registration: 'AA-123-BB', vin: 'VF1SYNTHETIC00001', year: '2019', mileage: '123456', fuel: 'Essence',
+};
+
+for (const registration of ['CC-456-DD', '', '  ', null]) {
+  test(`une plaque modifiee ou effacee dans le brouillon masque lancien vehicule (${registration ?? 'null'})`, () => {
+    const html = afficher({ onify_vehicle_details: detailsConnus }, registration);
+    assert.match(html, /Les informations Onify seront affichées lorsque le dossier correspondra à cette immatriculation/);
+    assert.doesNotMatch(html, /VF1SYNTHETIC00001|2019|123\s456|Essence|Détails techniques|datetime=|Dernière synchronisation/i);
+  });
+}
 
 test('les donnees techniques presentes sont accessibles dans un volet initialement replie', () => {
   const html = afficher({
@@ -144,12 +151,12 @@ test('aucune information manquante nest remplacee par une donnee du lead ou une 
     onify_vehicle_details: null, onify_synced_at: 'date invalide',
     vehicle_make: 'Valeur manuelle', vehicle_registration: 'MANUELLE',
   });
-  assert.match(html, /Aucune information véhicule transmise par Onify/);
+  assert.equal((html.match(/Non renseigné/g) ?? []).length, 3);
   assert.doesNotMatch(html, /Valeur manuelle|MANUELLE|Invalid Date|datetime=/i);
 });
 
 test('les valeurs externes restent du texte et ne sont pas interpretees comme du HTML', () => {
-  const html = afficher({ onify_vehicle_details: { model: '<script>alert(1)</script>' } });
+  const html = afficher({ onify_vehicle_details: { trim: '<script>alert(1)</script>' } });
   assert.match(html, /&lt;script&gt;/);
   assert.doesNotMatch(html, /<script>/);
 });
@@ -179,7 +186,6 @@ function renduEnrichissement({ role = 'advisor', documentsEnErreur = false, docu
     '@/services/client-documents-service': { fetchClientDocumentRequests() {} },
     '@/features/integrations/onify/onify-service': { syncOnify: async () => ({ glassTransitions: 0 }) },
     '@/features/auth/auth-context': { useAuth: () => ({ profile: { role } }) },
-    './onify-vehicle-details': { OnifyVehicleDetailsPanel },
     sonner: { toast: { success() {}, error() {} } },
   });
   return {
@@ -188,16 +194,17 @@ function renduEnrichissement({ role = 'advisor', documentsEnErreur = false, docu
   };
 }
 
-test('une panne des demandes de documents ne masque pas un vehicule Onify deja charge', () => {
+test('une panne des demandes de documents ne masque pas le suivi Onify et ne recree aucun panneau vehicule', () => {
   const { html } = renduEnrichissement({ documentsEnErreur: true });
-  assert.match(html, /Véhicule Onify/);
-  assert.match(html, /AA-123-BB/);
+  assert.match(html, /Fiche enrichie par Onify/);
+  assert.doesNotMatch(html, /Véhicule Onify|VIN \/ numéro de série|AA-123-BB/);
   assert.doesNotMatch(html, /Suivi Onify indisponible/);
 });
 
-test('le vehicule disponible saffiche sans attendre le chargement des documents', () => {
+test('le suivi disponible saffiche sans attendre les documents et sans doubler les donnees vehicule', () => {
   const { html } = renduEnrichissement({ documentsEnChargement: true });
-  assert.match(html, /Véhicule Onify/);
+  assert.match(html, /Fiche enrichie par Onify/);
+  assert.doesNotMatch(html, /Véhicule Onify|VIN \/ numéro de série|AA-123-BB/);
   assert.doesNotMatch(html, /Vérification du passage vers Onify/);
 });
 
@@ -214,4 +221,72 @@ test('seul ladministrateur voit et peut declencher la synchronisation serveur', 
     assert.match(lecteur.html, /Un administrateur peut relancer/);
     await assert.rejects(() => lecteur.mutations[0].mutationFn(), /administrateur/);
   }
+});
+
+const contenuSimple = ({ children }) => createElement('div', null, children);
+const { LeadOverviewSummary } = charger(summaryJs, {
+  '@/components/ui/checkbox': { Checkbox: () => createElement('input', { type: 'checkbox', readOnly: true }) },
+  '@/components/ui/input': { Input: (props) => createElement('input', props) },
+  '@/components/ui/label': { Label: (props) => createElement('label', props) },
+  '@/components/ui/select': {
+    Select: contenuSimple, SelectContent: contenuSimple, SelectItem: contenuSimple,
+    SelectTrigger: ({ children, id }) => createElement('button', { type: 'button', id }, children),
+    SelectValue: ({ placeholder }) => createElement('span', null, placeholder),
+  },
+  '@/lib/utils': { cn: (...classes) => classes.filter((classe) => typeof classe === 'string').join(' ') },
+  '@/services/adresse-service': { lienItineraire: () => null },
+  '@/features/leads/lead-shared': { LIBELLE_VITRAGE: { windshield: 'Pare-brise' } },
+  '@/features/leads/lead-address-fields': { LeadAddressFields: () => createElement('div', null, 'Adresse du client') },
+  '@/features/leads/champ-assureur': { ChampAssureur: () => createElement('div', null, 'Assureur du client') },
+  './gift-guide-dialog': { GiftGuideDialog: () => null },
+  './onify-vehicle-details': { OnifyVehicleDetails },
+});
+
+const lead = Object.freeze({
+  id: 'lead-test', first_name: 'Jean', last_name: 'Test', phone: '0600000000', email: 'test@example.invalid',
+  address: '1 rue de test', city: 'Lille', postal_code: '59000',
+  vehicle_registration: 'AA-123-BB', vehicle_make: 'Marque saisie', vehicle_model: 'Modèle saisi',
+  glass_type: 'windshield', has_adas_camera: null, insurance: 'Assureur', offer: 'Offre saisie',
+});
+
+function resumeAffiche(modifications = {}, onifyCase = { ...dossier, onify_vehicle_details: detailsConnus }) {
+  const saisie = Object.freeze({ ...lead, ...modifications });
+  const updates = [];
+  const html = renderToStaticMarkup(createElement(LeadOverviewSummary, {
+    lead: saisie, onifyCase, onUpdate: (valeur) => updates.push(valeur),
+  }));
+  return { html, saisie, updates };
+}
+
+test('le rendu reel regroupe les informations Onify dans Vehicule et vitrage sans doublon ni modification du brouillon', () => {
+  const { html, saisie, updates } = resumeAffiche();
+  const debutVehicule = html.indexOf('Véhicule et vitrage');
+  const vin = html.indexOf('VF1SYNTHETIC00001');
+  const finVehicule = html.indexOf('Adresse principale utilisée');
+  assert.ok(debutVehicule >= 0 && vin > debutVehicule && finVehicule > vin);
+  for (const label of ['Immatriculation', 'Marque', 'Modèle']) {
+    assert.equal((html.match(new RegExp(`>${label}<`, 'g')) ?? []).length, 1, label);
+  }
+  assert.doesNotMatch(html, /Véhicule Onify/);
+  assert.match(html, /value="Marque saisie"/);
+  assert.match(html, /value="Modèle saisi"/);
+  assert.deepEqual(updates, []);
+  assert.equal(saisie.vehicle_make, 'Marque saisie');
+});
+
+test('le formulaire transmet sa plaque en brouillon et masque les caracteristiques de la precedente voiture', () => {
+  for (const registration of ['CC-456-DD', '']) {
+    const { html, updates } = resumeAffiche({ vehicle_registration: registration });
+    assert.match(html, /Les informations Onify seront affichées lorsque le dossier correspondra à cette immatriculation/);
+    assert.doesNotMatch(html, /VF1SYNTHETIC00001|123\s456|Détails techniques/);
+    assert.deepEqual(updates, []);
+  }
+});
+
+test('une fiche sans dossier Onify conserve ses champs de saisie sans inventer des caracteristiques', () => {
+  const { html, updates } = resumeAffiche({}, null);
+  assert.match(html, /Véhicule et vitrage/);
+  assert.match(html, /value="AA-123-BB"/);
+  assert.doesNotMatch(html, /VIN \/ numéro de série|Caractéristiques importées d’Onify|Véhicule Onify/);
+  assert.deepEqual(updates, []);
 });

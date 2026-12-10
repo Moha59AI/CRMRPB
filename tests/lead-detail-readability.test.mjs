@@ -34,7 +34,7 @@ test('les informations essentielles sont modifiables directement dans le resume'
   assert.match(resume, /<AssuranceEditor lead=\{lead\} onUpdate=\{onUpdate\}/);
   assert.match(resume, /<LeadAddressFields/);
   assert.match(resume, /<ChampAssureur/);
-  assert.match(resume, /Les champs sont toujours modifiables/);
+  assert.match(resume, /Les champs de saisie restent modifiables/);
   assert.match(resume, /xl:grid-cols-2/);
   assert.match(resume, /grid gap-3 sm:grid-cols-2/);
 });
