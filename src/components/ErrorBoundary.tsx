@@ -74,6 +74,15 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   reessayer = () => {
+    // React.lazy conserve une promesse rejetee : reinitialiser la limite
+    // d'erreur ne relance pas le telechargement du module.
+    if (this.state.error && MODULE_LOAD_ERROR.test(
+      `${this.state.error.name} ${this.state.error.message}`,
+    )) {
+      this.recharger();
+      return;
+    }
+
     this.setState({ hasError: false, error: null });
   };
 

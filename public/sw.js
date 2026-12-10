@@ -15,9 +15,9 @@
  * reseau manque au chargement.
  */
 
-// v4 invalide notamment les caches qui auraient memorise index.html sous le
-// nom d'un fichier CSS/JS pendant un ancien deploiement non atomique.
-const VERSION = 'v4';
+// v5 ecarte les anciennes reponses de ressources et laisse toujours le reseau
+// fonctionner si le stockage local du navigateur est indisponible.
+const VERSION = 'v5';
 const COQUILLE = `coquille-${VERSION}`;
 
 /*
@@ -35,10 +35,15 @@ self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     // Les coquilles des versions precedentes n'ont plus d'usage et
     // occuperaient le quota du navigateur.
-    const noms = await caches.keys();
-    await Promise.all(
-      noms.filter((n) => n !== COQUILLE).map((n) => caches.delete(n)),
-    );
+    try {
+      const noms = await caches.keys();
+      await Promise.all(
+        noms.filter((n) => n !== COQUILLE).map((n) => caches.delete(n)),
+      );
+    } catch {
+      // Le nettoyage facultatif ne doit pas empecher le worker corrige de
+      // prendre la main, notamment quand le stockage est bloque ou sature.
+    }
     await self.clients.claim();
   })());
 });
@@ -59,9 +64,35 @@ function donneesVivantes(url) {
  * empreinte n'etait pas encore arrive sur le serveur. Ne jamais conserver
  * cette reponse HTML sous l'URL d'un CSS, d'un JS ou d'une image.
  */
-function reponseRessourceValide(reponse) {
-  const type = (reponse.headers.get('Content-Type') || '').toLowerCase();
-  return !type.includes('text/html');
+function typeDeContenu(reponse) {
+  return (reponse.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+}
+
+function reponseRessourceValide(reponse, url) {
+  const type = typeDeContenu(reponse);
+  if (!reponse.ok || type === 'text/html' || type === 'application/xhtml+xml') return false;
+  if (/\.m?js$/i.test(url.pathname)) {
+    return /^(text|application)\/(x-)?(java|ecma)script$/.test(type);
+  }
+  if (/\.css$/i.test(url.pathname)) return type === 'text/css';
+  return true;
+}
+
+function reponsePageValide(reponse) {
+  return reponse.ok && typeDeContenu(reponse) === 'text/html';
+}
+
+/** Le cache accelere le CRM, mais son indisponibilite ne doit jamais le bloquer. */
+async function mettreEnCache(cle, reponse) {
+  try {
+    // Cloner avant le premier await : la reponse originale va etre rendue au
+    // navigateur sans attendre l'ecriture et sa lecture peut deja commencer.
+    const copie = reponse.clone();
+    const cache = await caches.open(COQUILLE);
+    await cache.put(cle, copie);
+  } catch {
+    // Stockage refuse, plein ou corrompu : le reseau a deja fourni la reponse.
+  }
 }
 
 self.addEventListener('fetch', (e) => {
@@ -78,15 +109,17 @@ self.addEventListener('fetch', (e) => {
   // perimee de l'application. Le cache ne sert qu'en repli.
   if (req.mode === 'navigate') {
     e.respondWith((async () => {
+      let reponse;
       try {
-        const reponse = await fetch(req);
-        const cache = await caches.open(COQUILLE);
-        cache.put('/index.html', reponse.clone());
-        return reponse;
+        reponse = await fetch(req);
       } catch {
-        const cache = await caches.open(COQUILLE);
-        const repli = await cache.match('/index.html');
-        if (repli) return repli;
+        try {
+          const cache = await caches.open(COQUILLE);
+          const repli = await cache.match('/index.html');
+          if (repli && reponsePageValide(repli)) return repli;
+        } catch {
+          // Meme sans reseau ni cache, conserver un message lisible.
+        }
         return new Response(
           '<!doctype html><meta charset="utf-8">'
           + '<p style="font:16px system-ui;padding:2rem">'
@@ -95,6 +128,11 @@ self.addEventListener('fetch', (e) => {
           { headers: { 'Content-Type': 'text/html; charset=utf-8' } },
         );
       }
+
+      if (reponsePageValide(reponse)) {
+        e.waitUntil(mettreEnCache('/index.html', reponse));
+      }
+      return reponse;
     })());
     return;
   }
@@ -108,18 +146,21 @@ self.addEventListener('fetch', (e) => {
   // Les fichiers compiles portent un empreinte dans leur nom : leur contenu
   // ne change jamais, le cache peut repondre sans demander.
   e.respondWith((async () => {
-    const cache = await caches.open(COQUILLE);
-    const enCache = await cache.match(req);
-    if (enCache && reponseRessourceValide(enCache)) return enCache;
-    if (enCache) await cache.delete(req);
+    try {
+      const cache = await caches.open(COQUILLE);
+      const enCache = await cache.match(req);
+      if (enCache && reponseRessourceValide(enCache, url)) return enCache;
+      if (enCache) await cache.delete(req);
+    } catch {
+      // Une panne de CacheStorage ne doit pas devenir une erreur d'import JS.
+    }
 
     const reponse = await fetch(req);
     if (
-      reponse.ok
-      && reponse.type === 'basic'
-      && reponseRessourceValide(reponse)
+      reponse.type === 'basic'
+      && reponseRessourceValide(reponse, url)
     ) {
-      cache.put(req, reponse.clone());
+      e.waitUntil(mettreEnCache(req, reponse));
     }
     return reponse;
   })());
