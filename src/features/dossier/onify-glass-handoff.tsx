@@ -12,7 +12,6 @@ import {
 import { fetchClientDocumentRequests } from '@/services/client-documents-service';
 import { syncOnify } from '@/features/integrations/onify/onify-service';
 import { useAuth } from '@/features/auth/auth-context';
-import { OnifyVehicleDetailsPanel } from './onify-vehicle-details';
 import type { Lead } from '@/types';
 
 const ONIFY_GLASS_URL = 'https://app.onify.fr/glass/edition';
@@ -169,7 +168,6 @@ export function OnifyLeadEnrichment({ lead }: { lead: Lead }) {
             </p>
           </div>
         </div>
-        <OnifyVehicleDetailsPanel dossier={onifyCase} />
         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg border border-primary/15 bg-card/70 p-3 text-xs">
           <div className="min-w-0">
             <dt className="text-muted-foreground">Assurance</dt>

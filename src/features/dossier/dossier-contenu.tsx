@@ -15,6 +15,7 @@ import {
 import { fetchCommunications, fetchNotes, createNote } from '@/services/activity-service';
 import { fetchTasks } from '@/services/planning-service';
 import { fetchInterventionsDuContact, analyserDoublon } from '@/services/leads-service';
+import { fetchOnifyGlassCaseByLeadId } from '@/services/cases-service';
 import type { Lead, Profile } from '@/types';
 import type { AnalyseDoublon } from '@/services/leads-service';
 import { ONGLETS, type OngletDossier } from './dossier-constants';
@@ -66,6 +67,14 @@ export function DossierContenu({
   const queryClient = useQueryClient();
   const [nouvelleNote, setNouvelleNote] = useState('');
   const [bonCadeauOuvert, setBonCadeauOuvert] = useState(false);
+
+  const { data: onifyCase } = useQuery({
+    queryKey: ['onify-glass-case', lead.id],
+    queryFn: () => fetchOnifyGlassCaseByLeadId(lead.id),
+    enabled: onglet === 'apercu',
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+  });
 
   const { data: communications, isLoading: chargeComms } = useQuery({
     queryKey: ['lead-communications', lead.id],
@@ -203,6 +212,7 @@ export function DossierContenu({
 
         <LeadOverviewSummary
           lead={lead}
+          onifyCase={onifyCase}
           onUpdate={onUpdate}
           disabled={enregistrement}
         />

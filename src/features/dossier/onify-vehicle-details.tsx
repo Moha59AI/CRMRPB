@@ -54,18 +54,29 @@ function ChampsVehicule({ champs }: { champs: ChampVehicule[] }) {
   );
 }
 
-export function OnifyVehicleDetailsPanel({ dossier }: { dossier: DossierVehiculeOnify }) {
+export function OnifyVehicleDetails({ dossier, registration }: {
+  dossier: DossierVehiculeOnify;
+  registration: string | null;
+}) {
   const importes = dossier.onify_vehicle_details ?? {};
   const plaqueDossier = plaqueNormalisee(dossier.onify_vehicle_registration);
   const plaqueDetails = plaqueNormalisee(importes.registration);
+  const plaqueAffichee = plaqueNormalisee(registration);
+  const plaqueOnify = plaqueDossier ?? plaqueDetails;
+  // La plaque peut etre modifiee dans le brouillon avant son enregistrement.
+  // Les details ne doivent jamais decrire l'ancien vehicule dans ce formulaire.
+  if (plaqueOnify && plaqueAffichee !== plaqueOnify) {
+    return (
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Les informations Onify seront affichées lorsque le dossier correspondra à cette immatriculation.
+      </p>
+    );
+  }
   // Le dossier Glass peut changer de vehicule avant la projection technique.
   // Dans cet intervalle, ne jamais afficher le VIN de l'ancienne voiture.
   const autreVehicule = Boolean(plaqueDossier && plaqueDetails && plaqueDossier !== plaqueDetails);
   const details = autreVehicule ? {} : importes;
   const principaux: ChampVehicule[] = [
-    { label: 'Immatriculation', valeur: texte(details.registration) ?? texte(dossier.onify_vehicle_registration), large: true },
-    { label: 'Marque', valeur: texte(details.make) ?? texte(dossier.onify_vehicle_make) },
-    { label: 'Modèle', valeur: texte(details.model) ?? texte(dossier.onify_vehicle_model) },
     { label: 'VIN / numéro de série', valeur: texte(details.vin), large: true, identifiant: true },
     { label: 'Année', valeur: texte(details.year) },
     { label: 'Kilométrage renseigné', valeur: kilometrage(details.mileage) },
@@ -85,7 +96,6 @@ export function OnifyVehicleDetailsPanel({ dossier }: { dossier: DossierVehicule
     { label: 'CNIT', valeur: texte(details.cnit), identifiant: true },
     { label: 'Type mine', valeur: texte(details.mine_type), identifiant: true },
   ].filter((champ) => champ.valeur !== null);
-  const disponible = principaux.some((champ) => champ.valeur !== null) || techniques.length > 0;
   const dateImport = (autreVehicule ? null : texte(dossier.onify_vehicle_synced_at))
     ?? texte(dossier.onify_synced_at);
   const synchroniseLe = dateImport ? new Date(dateImport) : null;
@@ -94,31 +104,22 @@ export function OnifyVehicleDetailsPanel({ dossier }: { dossier: DossierVehicule
     : null;
 
   return (
-    <section aria-label="Véhicule Onify" className="mt-3 rounded-lg border border-primary/15 bg-card/70 p-3">
-      <h3 className="mb-3 text-sm font-semibold text-foreground">Véhicule Onify</h3>
-      {disponible ? (
-        <>
-          <ChampsVehicule champs={principaux} />
-          {techniques.length > 0 && (
-            <details className="mt-3 border-t border-border pt-3">
-              <summary className="cursor-pointer text-xs font-medium text-primary">
-                Détails techniques ({techniques.length})
-              </summary>
-              <div className="mt-3">
-                <ChampsVehicule champs={techniques} />
-              </div>
-            </details>
-          )}
-        </>
-      ) : (
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          Aucune information véhicule transmise par Onify pour ce dossier.
-        </p>
+    <>
+      <ChampsVehicule champs={principaux} />
+      {techniques.length > 0 && (
+        <details className="mt-3">
+          <summary className="cursor-pointer text-xs font-medium text-primary">
+            Détails techniques ({techniques.length})
+          </summary>
+          <div className="mt-3">
+            <ChampsVehicule champs={techniques} />
+          </div>
+        </details>
       )}
-      <p className="mt-3 border-t border-border pt-2 text-[11px] leading-relaxed text-muted-foreground">
-        Données importées d’Onify
+      <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground">
+        Caractéristiques importées d’Onify
         {dateSynchronisation && <> · Dernière synchronisation : <time dateTime={dateImport ?? undefined}>{dateSynchronisation}</time></>}
       </p>
-    </section>
+    </>
   );
 }

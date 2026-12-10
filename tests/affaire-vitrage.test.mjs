@@ -62,7 +62,7 @@ test('Leads et la fiche client rendent le parcours de l affaire visible et modif
   const service = await read('src/services/affaires-service.ts');
 
   assert.match(overview, /sm:grid-cols-2/);
-  assert.match(overview, /Les champs sont toujours modifiables/);
+  assert.match(overview, /Les champs de saisie restent modifiables/);
   assert.match(overview, /Adresse d'intervention/);
   assert.match(overview, /Assurance et offre/);
   assert.match(client, /function AffairesVitrageClient/);
