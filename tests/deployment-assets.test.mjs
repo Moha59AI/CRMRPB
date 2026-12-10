@@ -8,9 +8,9 @@ test('un asset absent ne peut plus devenir une page HTML mise en cache', async (
   const worker = await read('public/sw.js');
   const htaccess = await read('public/.htaccess');
 
-  assert.match(worker, /const VERSION = 'v4'/);
+  assert.match(worker, /const VERSION = 'v5'/);
   assert.match(worker, /function reponseRessourceValide/);
-  assert.match(worker, /!type\.includes\('text\/html'\)/);
+  assert.match(worker, /type === 'text\/html'/);
   assert.match(worker, /if \(enCache\) await cache\.delete\(req\)/);
   assert.match(htaccess, /RewriteRule \^assets\/ - \[R=404,L\]/);
 });
