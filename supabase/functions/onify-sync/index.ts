@@ -8,6 +8,7 @@ import {
 const ONIFY_API = 'https://app.onify.fr/api';
 const PAGE_SIZE = 100;
 const NOTES_PAGE_SIZE = 25;
+const CRM_PAGE_SIZE = 500;
 // Changer la version force une reprise complete une seule fois. Cela permet
 // d'enrichir aussi les anciennes fiches sans effacer le curseur incremental.
 const CONTACT_SYNC_VERSION = 2;
@@ -401,20 +402,36 @@ async function upsertBatches(
   }
 }
 
+async function readAllCrmRows<T>(
+  label: string,
+  readPage: (from: number, to: number) => PromiseLike<{
+    data: T[] | null;
+    error: { message: string } | null;
+  }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  let offset = 0;
+  while (true) {
+    const { data, error } = await readPage(offset, offset + CRM_PAGE_SIZE - 1);
+    if (error) throw new Error(`${label}: ${error.message}`);
+    if (!data?.length) return rows;
+    rows.push(...data);
+    // Une limite serveur plus basse que la taille demandee ne signifie pas
+    // que la liste est finie. Seule une page vide arrete le parcours.
+    offset += data.length;
+  }
+}
+
 async function syncContacts(
   workspaceId: string,
   customers: OnifyCustomer[],
 ): Promise<Map<string, string>> {
-  const { data: existing, error } = await adminClient
+  const existing = await readAllCrmRows('contacts', (from, to) => adminClient
     .from('contacts')
-    .select([
-      'id', 'first_name', 'last_name', 'phone', 'email', 'address', 'city', 'postal_code',
-      'onify_customer_id', 'onify_external_id', 'onify_source', 'onify_stage', 'onify_tags',
-      'onify_company', 'onify_country', 'onify_phones', 'onify_customer_added_at',
-    ].join(','))
+    .select('id, first_name, last_name, phone, email, address, city, postal_code, onify_customer_id')
     .eq('workspace_id', workspaceId)
-    .limit(10000);
-  if (error) throw new Error(error.message);
+    .order('id', { ascending: true })
+    .range(from, to));
 
   const byOnifyId = new Map((existing ?? [])
     .filter((row) => row.onify_customer_id)
@@ -457,10 +474,12 @@ async function syncContacts(
     const phone = cleanText(customer.telephones?.[0]);
     const email = cleanText(customer.email);
     const exactMatch = exactByCustomer.get(onifyId);
-    const identityMatch = exactMatch ? undefined : (
-      (phone ? byPhone.get(normalizePhone(phone)) : undefined)
-      ?? (email ? byEmail.get(normalizeEmail(email)) : undefined)
-    );
+    const identityMatch = exactMatch ? undefined : [
+      phone ? byPhone.get(normalizePhone(phone)) : undefined,
+      email ? byEmail.get(normalizeEmail(email)) : undefined,
+    ].find((candidate) => candidate
+      && !candidate.onify_customer_id
+      && !claimedContactIds.has(candidate.id));
     const match = exactMatch
       ?? (identityMatch && !claimedContactIds.has(identityMatch.id) ? identityMatch : undefined);
     const address = customer.adresse ?? {};
@@ -501,13 +520,13 @@ async function syncContacts(
   await upsertBatches('contacts', updateRows, 'id');
   await upsertBatches('contacts', insertRows, 'workspace_id,onify_customer_id');
 
-  const { data: synced, error: syncedError } = await adminClient
+  const synced = await readAllCrmRows('contacts synchronises', (from, to) => adminClient
     .from('contacts')
     .select('id, onify_customer_id')
     .eq('workspace_id', workspaceId)
     .not('onify_customer_id', 'is', null)
-    .limit(10000);
-  if (syncedError) throw new Error(syncedError.message);
+    .order('id', { ascending: true })
+    .range(from, to));
   return new Map((synced ?? []).map((row) => [String(row.onify_customer_id), row.id]));
 }
 
@@ -551,9 +570,17 @@ function normalizedRegistration(value: unknown): string | null {
 
 function financialVehicleRegistration(vehicle: Json | null | undefined): string | null {
   if (!vehicle) return null;
-  return normalizedRegistration(
-    vehicle.immatriculation ?? vehicle.registration ?? vehicle.plaque,
-  );
+  const nested = vehicle.vehicle && typeof vehicle.vehicle === 'object'
+    && !Array.isArray(vehicle.vehicle) ? vehicle.vehicle as Json : null;
+  for (const source of [vehicle, nested]) {
+    if (!source) continue;
+    for (const key of ['immat', 'immatriculation', 'registration', 'plaque']) {
+      const value = cleanText(source[key]);
+      const registration = value ? normalizedRegistration(value) : null;
+      if (registration) return registration;
+    }
+  }
+  return null;
 }
 
 function addUniqueFinancialLink(
@@ -643,13 +670,13 @@ async function syncInvoices(
   caseLinks: FinancialCaseLinks,
 ): Promise<Map<string, string>> {
   const syncedAt = new Date().toISOString();
-  const { data: existingRows, error: existingError } = await adminClient
+  const existingRows = await readAllCrmRows('liens factures Onify', (from, to) => adminClient
     .from('invoices')
     .select('onify_invoice_id, case_id, affaire_id')
     .eq('workspace_id', workspaceId)
     .not('onify_invoice_id', 'is', null)
-    .limit(10000);
-  if (existingError) throw new Error(existingError.message);
+    .order('id', { ascending: true })
+    .range(from, to));
   const existingLinks = new Map(
     (existingRows ?? []).map((row) => [String(row.onify_invoice_id), {
       caseId: row.case_id as string | null,
@@ -707,13 +734,13 @@ async function syncInvoices(
     };
   });
   await upsertBatches('invoices', rows, 'workspace_id,onify_invoice_id');
-  const { data, error } = await adminClient
+  const data = await readAllCrmRows('factures synchronisees', (from, to) => adminClient
     .from('invoices')
     .select('id, onify_invoice_id')
     .eq('workspace_id', workspaceId)
     .not('onify_invoice_id', 'is', null)
-    .limit(10000);
-  if (error) throw new Error(error.message);
+    .order('id', { ascending: true })
+    .range(from, to));
   return new Map((data ?? []).map((row) => [String(row.onify_invoice_id), row.id]));
 }
 
@@ -724,13 +751,13 @@ async function syncQuotes(
   caseLinks: FinancialCaseLinks,
 ): Promise<void> {
   const syncedAt = new Date().toISOString();
-  const { data: existingRows, error: existingError } = await adminClient
+  const existingRows = await readAllCrmRows('liens devis Onify', (from, to) => adminClient
     .from('quotes')
     .select('onify_quote_id, case_id, affaire_id')
     .eq('workspace_id', workspaceId)
     .not('onify_quote_id', 'is', null)
-    .limit(10000);
-  if (existingError) throw new Error(existingError.message);
+    .order('id', { ascending: true })
+    .range(from, to));
   const existingLinks = new Map(
     (existingRows ?? []).map((row) => [String(row.onify_quote_id), {
       caseId: row.case_id as string | null,
@@ -803,12 +830,12 @@ async function syncGlassCases(
   glassCases: OnifyGlassCase[],
   contactIds: Map<string, string>,
 ): Promise<{ cases: number; leads: number; transitions: number }> {
-  const { data: existing, error } = await adminClient
+  const existing = await readAllCrmRows('dossiers Glass', (from, to) => adminClient
     .from('windscreen_cases')
-    .select('id, case_number, status, onify_glass_case_id')
+    .select('id, case_number, status, onify_glass_case_id, onify_vehicle_registration')
     .eq('workspace_id', workspaceId)
-    .limit(10000);
-  if (error) throw new Error(`dossiers Glass: ${error.message}`);
+    .order('id', { ascending: true })
+    .range(from, to));
 
   const byOnifyId = new Map((existing ?? [])
     .filter((row) => row.onify_glass_case_id)
@@ -863,11 +890,20 @@ async function syncGlassCases(
     if (match) {
       // Une reponse Onify partielle ne doit pas effacer une information deja
       // qualifiee dans le CRM. Les statuts Onify restent, eux, autoritaires.
-      const update = { ...shared, id: match.id };
+      const update: Json = { ...shared, id: match.id };
       if (!update.contact_id) delete update.contact_id;
       if (!update.glass_type) delete update.glass_type;
       if (!update.insurance_claim_number) delete update.insurance_claim_number;
       if (!update.insurance_claim_date) delete update.insurance_claim_date;
+      const previousRegistration = normalizedRegistration(match.onify_vehicle_registration);
+      const nextRegistration = normalizedRegistration(update.onify_vehicle_registration);
+      if (!nextRegistration || !previousRegistration || nextRegistration === previousRegistration) {
+        if (!update.onify_vehicle_make) delete update.onify_vehicle_make;
+        if (!update.onify_vehicle_model) delete update.onify_vehicle_model;
+      }
+      // Une plaque differente designe un autre vehicule : ses champs absents
+      // restent nuls au lieu de reprendre la marque ou le modele precedent.
+      if (!update.onify_vehicle_registration) delete update.onify_vehicle_registration;
       updateRows.push(update);
     } else {
       insertRows.push({
@@ -909,13 +945,13 @@ async function syncGlassCases(
 }
 
 async function loadFinancialCaseLinks(workspaceId: string): Promise<FinancialCaseLinks> {
-  const { data, error } = await adminClient
+  const data = await readAllCrmRows('index affaires Glass', (from, to) => adminClient
     .from('windscreen_cases')
     .select('id, affaire_id, contact_id, onify_vehicle_registration')
     .eq('workspace_id', workspaceId)
     .not('onify_glass_case_id', 'is', null)
-    .limit(10000);
-  if (error) throw new Error(`index affaires Glass: ${error.message}`);
+    .order('id', { ascending: true })
+    .range(from, to));
 
   const links: FinancialCaseLinks = {
     byContact: new Map(),
@@ -1110,12 +1146,12 @@ async function syncWorkspace(workspaceId: string): Promise<SyncCounts> {
   // Une synchronisation incrementale peut renvoyer des dossiers relatifs a un
   // contact qui n'a pas change. La correspondance complete est donc toujours
   // completee depuis le CRM, sans remplacer les identifiants du lot courant.
-  const { data: knownContacts, error: knownContactsError } = await adminClient.from('contacts')
+  const knownContacts = await readAllCrmRows('contacts Onify connus', (from, to) => adminClient.from('contacts')
     .select('id, onify_customer_id')
     .eq('workspace_id', workspaceId)
     .not('onify_customer_id', 'is', null)
-    .limit(10000);
-  if (knownContactsError) throw new Error(knownContactsError.message);
+    .order('id', { ascending: true })
+    .range(from, to));
   for (const row of knownContacts ?? []) {
     const onifyId = String(row.onify_customer_id);
     if (!contactIds.has(onifyId)) contactIds.set(onifyId, row.id);
@@ -1140,6 +1176,9 @@ async function syncWorkspace(workspaceId: string): Promise<SyncCounts> {
   const { data: vehicles, error: vehicleError } = await adminClient
     .rpc('propager_vehicules_onify', { p_workspace_id: workspaceId });
   if (vehicleError) throw new Error(`propagation véhicules: ${vehicleError.message}`);
+  const { error: vehicleDetailsError } = await adminClient
+    .rpc('enrichir_vehicules_onify', { p_workspace_id: workspaceId });
+  if (vehicleDetailsError) throw new Error(`details véhicules Onify: ${vehicleDetailsError.message}`);
   await syncCredits(workspaceId, credits, contactIds, invoiceIds);
   const { data: affaireStats, error: affaireError } = await adminClient
     .rpc('synchroniser_affaires_vitrage', { p_workspace_id: workspaceId });
