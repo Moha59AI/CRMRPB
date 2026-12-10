@@ -11,6 +11,8 @@ import {
 } from '@/services/cases-service';
 import { fetchClientDocumentRequests } from '@/services/client-documents-service';
 import { syncOnify } from '@/features/integrations/onify/onify-service';
+import { useAuth } from '@/features/auth/auth-context';
+import { OnifyVehicleDetailsPanel } from './onify-vehicle-details';
 import type { Lead } from '@/types';
 
 const ONIFY_GLASS_URL = 'https://app.onify.fr/glass/edition';
@@ -24,6 +26,8 @@ const ONIFY_GLASS_URL = 'https://app.onify.fr/glass/edition';
  */
 export function OnifyLeadEnrichment({ lead }: { lead: Lead }) {
   const queryClient = useQueryClient();
+  const { profile } = useAuth();
+  const peutSynchroniser = profile?.role === 'admin';
   const request = useQuery({
     queryKey: ['client-document-requests-onify', lead.id],
     queryFn: () => fetchClientDocumentRequests(lead.id),
@@ -38,7 +42,10 @@ export function OnifyLeadEnrichment({ lead }: { lead: Lead }) {
   });
 
   const sync = useMutation({
-    mutationFn: syncOnify,
+    mutationFn: async () => {
+      if (!peutSynchroniser) throw new Error('Un administrateur peut relancer la synchronisation Onify.');
+      return syncOnify();
+    },
     onSuccess: async (counts) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['onify-glass-case', lead.id] }),
@@ -82,8 +89,30 @@ export function OnifyLeadEnrichment({ lead }: { lead: Lead }) {
   // Un nouveau lien peut etre cree pour une piece complementaire. Une demande
   // anterieure complete prouve toujours que le socle obligatoire a ete recu.
   const documentsComplets = (request.data ?? []).some((item) => item.status === 'complete');
-  const chargement = request.isLoading || glassCase.isLoading;
-  const erreur = request.isError || glassCase.isError;
+  const chargement = !onifyCase && (request.isLoading || glassCase.isLoading);
+  const erreur = !onifyCase && (request.isError || glassCase.isError);
+
+  const actualiserAffichage = () => {
+    void glassCase.refetch();
+    void request.refetch();
+    void queryClient.invalidateQueries({ queryKey: ['lead', lead.id] });
+  };
+
+  const boutonActualisation = (libelleAdmin: string) => (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      className="rounded-full"
+      disabled={peutSynchroniser ? sync.isPending : glassCase.isFetching}
+      onClick={peutSynchroniser ? () => sync.mutate() : actualiserAffichage}
+    >
+      {(peutSynchroniser ? sync.isPending : glassCase.isFetching)
+        ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+        : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
+      {peutSynchroniser ? libelleAdmin : 'Actualiser l’affichage'}
+    </Button>
+  );
 
   if (chargement) {
     return (
@@ -140,6 +169,7 @@ export function OnifyLeadEnrichment({ lead }: { lead: Lead }) {
             </p>
           </div>
         </div>
+        <OnifyVehicleDetailsPanel dossier={onifyCase} />
         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg border border-primary/15 bg-card/70 p-3 text-xs">
           <div className="min-w-0">
             <dt className="text-muted-foreground">Assurance</dt>
@@ -174,20 +204,13 @@ export function OnifyLeadEnrichment({ lead }: { lead: Lead }) {
             <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
             Ouvrir Onify
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="rounded-full"
-            disabled={sync.isPending}
-            onClick={() => sync.mutate()}
-          >
-            {sync.isPending
-              ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
-            Actualiser Onify
-          </Button>
+          {boutonActualisation('Actualiser Onify')}
         </div>
+        {!peutSynchroniser && (
+          <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+            Les données se mettent à jour automatiquement. Un administrateur peut relancer la synchronisation Onify.
+          </p>
+        )}
       </section>
     );
   }
@@ -202,8 +225,8 @@ export function OnifyLeadEnrichment({ lead }: { lead: Lead }) {
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-foreground">Prêt pour Onify</p>
             <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-              Les pièces obligatoires sont reçues. Créez le dossier dans Onify,
-              puis synchronisez : cette fiche Lead sera complétée automatiquement.
+              Les pièces obligatoires sont reçues. Créez le dossier dans Onify :
+              cette fiche Lead sera complétée lors de la synchronisation.
             </p>
           </div>
         </div>
@@ -220,22 +243,11 @@ export function OnifyLeadEnrichment({ lead }: { lead: Lead }) {
               : <ExternalLink className="mr-1.5 h-3.5 w-3.5" />}
             Créer dans Onify
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="rounded-full"
-            disabled={sync.isPending}
-            onClick={() => sync.mutate()}
-          >
-            {sync.isPending
-              ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
-            Synchroniser
-          </Button>
+          {boutonActualisation('Synchroniser')}
         </div>
         <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
           Le contrôle automatique tourne aussi régulièrement : la fiche n’est enrichie qu’après détection d’un vrai dossier Onify.
+          {!peutSynchroniser && ' Un administrateur peut relancer la synchronisation Onify.'}
         </p>
       </section>
     );

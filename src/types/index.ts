@@ -340,6 +340,28 @@ export interface Insurer {
   updated_at: string;
 }
 
+export interface OnifyVehicleDetails {
+  registration?: string | null;
+  make?: string | null;
+  model?: string | null;
+  vin?: string | null;
+  year?: string | null;
+  mileage?: string | null;
+  first_registration?: string | null;
+  fuel?: string | null;
+  gearbox?: string | null;
+  engine?: string | null;
+  engine_code?: string | null;
+  trim?: string | null;
+  fiscal_power?: string | null;
+  power_hp?: string | null;
+  doors?: string | null;
+  body?: string | null;
+  color?: string | null;
+  cnit?: string | null;
+  mine_type?: string | null;
+}
+
 export interface WindscreenCase {
   id: string;
   workspace_id: string;
@@ -391,6 +413,8 @@ export interface WindscreenCase {
   onify_vehicle_registration: string | null;
   onify_vehicle_make: string | null;
   onify_vehicle_model: string | null;
+  onify_vehicle_details?: OnifyVehicleDetails | null;
+  onify_vehicle_synced_at?: string | null;
   onify_glass_items: string[];
   onify_payload: Record<string, unknown> | null;
   onify_created_at: string | null;
