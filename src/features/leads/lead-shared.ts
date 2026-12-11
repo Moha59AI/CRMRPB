@@ -207,7 +207,7 @@ export const commercialFunnelStages: readonly LeadJourneyStage[] = [
   },
 ] as const;
 
-/** Sorties du travail commercial, affichees seulement dans les filtres/détails. */
+/** Sorties du travail commercial, consultables hors du pipeline actif. */
 export const commercialExitStages: readonly LeadJourneyStage[] = [
   {
     key: 'perdu',
@@ -220,10 +220,18 @@ export const commercialExitStages: readonly LeadJourneyStage[] = [
   {
     key: 'cloture',
     label: 'Clôturé',
-    description: 'Intervention terminée, suivi repris par la finance',
-    statuses: ['intervention_done', 'payment_pending', 'converted'],
+    description: 'Facture éditée : le suivi du règlement reste dans Finance',
+    statuses: ['payment_pending', 'converted'],
     targetStatus: 'converted',
     terminal: true,
+  },
+  {
+    key: 'intervention',
+    label: 'À facturer',
+    description: 'Intervention terminée, facture à éditer',
+    statuses: ['intervention_done'],
+    targetStatus: 'intervention_done',
+    automated: true,
   },
   {
     key: 'sav',
@@ -262,6 +270,7 @@ export function commercialActionForStatus(status: LeadStatus): string {
   if (status === 'documents_received' || status === 'onify_processing') return 'Prendre rendez-vous';
   if (status === 'appointment_scheduled') return 'Suivre le rendez-vous';
   if (status === 'sav') return 'Traiter le SAV';
+  if (status === 'intervention_done') return 'Éditer la facture';
   return 'Consulter le dossier';
 }
 
@@ -300,7 +309,8 @@ export function leadStageDescription(status: LeadStatus): string {
   if (status === 'nrp') return 'Sans réponse — le rappel reste dans « À contacter »';
   if (status === 'documents_received') return 'Pièces reçues — le dossier est prêt à planifier';
   if (status === 'onify_processing') return 'Dossier enrichi automatiquement — prenez le rendez-vous';
-  if (status === 'intervention_done' || status === 'payment_pending') {
+  if (status === 'intervention_done') return 'Intervention terminée — éditez la facture';
+  if (status === 'payment_pending') {
     return 'Le travail commercial est terminé — le suivi continue dans Finance';
   }
   return commercialStageForStatus(status).description;

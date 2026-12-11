@@ -73,7 +73,7 @@ test('la liste mobile des leads reste dense et garde les informations de décisi
   assert.match(page, /compactWorkArea/);
   assert.match(page, /useMediaQuery\('\(max-width: 1399px\)'\)/);
   assert.match(page, /useMediaQuery\('\(max-width: 767px\)'\)/);
-  assert.match(page, /estTelephone \|\| \(estVueEtroite && view === 'table'\) \? \([\s\S]*<ListeMobile/);
+  assert.match(page, /estTelephone \|\| consulteUneSortie \|\| \(estVueEtroite && view === 'table'\) \? \([\s\S]*<ListeMobile/);
   assert.match(page, /overflow-x-auto[\s\S]*À archiver \(\+2 jours\)/);
   assert.match(page, /flex min-h-\[64px\] items-stretch/);
   assert.match(page, /px-2\.5 py-2 text-left/);
