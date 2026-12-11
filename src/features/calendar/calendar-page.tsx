@@ -1956,18 +1956,7 @@ export function CalendarPage() {
       if (res.error || !res.appointment) {
         throw new Error(res.error ?? 'Le rendez-vous n’a pas été créé');
       }
-      if (data.lead_id) {
-        const { error } = await updateLead(data.lead_id, { status: 'appointment_scheduled' });
-        if (error) {
-          // Evite qu'un nouvel essai cree un doublon : si la seconde ecriture
-          // echoue, on retire le rendez-vous qui vient juste d'etre cree.
-          const annulation = await deleteAppointment(res.appointment.id);
-          if (annulation.error) {
-            throw new Error(`Rendez-vous créé, mais étape du lead non mise à jour : ${error}`);
-          }
-          throw new Error(`Le rendez-vous n’a pas été conservé car l’étape du lead n’a pas pu être mise à jour : ${error}`);
-        }
-      }
+      // L’étape est mise à jour par la base, dans la même transaction.
       return res.appointment;
     },
     onSuccess: (appointment) => {
@@ -1976,6 +1965,7 @@ export function CalendarPage() {
       queryClient.invalidateQueries({ queryKey: ['interventions-carte'] });
       queryClient.invalidateQueries({ queryKey: ['interventions-non-localisees'] });
       queryClient.invalidateQueries({ queryKey: ['leads'] });
+      queryClient.invalidateQueries({ queryKey: ['leads-funnel-summary'] });
       queryClient.invalidateQueries({ queryKey: ['relances'] });
       setCreateOpen(false);
       setInitialLeadId(undefined);
@@ -1985,28 +1975,13 @@ export function CalendarPage() {
 
   const updateMutation = useMutation({
     mutationFn: async ({
-      id, updates, leadId, previousStatus,
+      id, updates,
     }: {
       id: string;
       updates: Partial<Appointment>;
-      leadId?: string | null;
-      previousStatus?: AppointmentStatus;
     }) => {
       const res = await updateAppointment(id, updates);
       if (res.error) throw new Error(res.error);
-
-      if (updates.status === 'completed' && leadId) {
-        const { error } = await updateLead(leadId, { status: 'converted' });
-        if (error) {
-          if (previousStatus) {
-            const retour = await updateAppointment(id, { status: previousStatus });
-            if (retour.error) {
-              throw new Error(`Intervention terminée, mais dossier non clôturé : ${error}`);
-            }
-          }
-          throw new Error(`L’intervention n’a pas été terminée car le dossier n’a pas pu être clôturé : ${error}`);
-        }
-      }
     },
     onSuccess: (_, vars) => {
       toast.success('Rendez-vous mis à jour');
@@ -2014,6 +1989,7 @@ export function CalendarPage() {
       queryClient.invalidateQueries({ queryKey: ['interventions-carte'] });
       queryClient.invalidateQueries({ queryKey: ['interventions-non-localisees'] });
       queryClient.invalidateQueries({ queryKey: ['leads'] });
+      queryClient.invalidateQueries({ queryKey: ['leads-funnel-summary'] });
       queryClient.invalidateQueries({ queryKey: ['relances'] });
       setSelectedAppt((prev) => (prev ? { ...prev, ...vars.updates } : prev));
     },
@@ -2099,8 +2075,6 @@ export function CalendarPage() {
       updates: { status: 'completed' },
       // Un appel ou une reunion termines ne signifient pas que le vitrage a
       // ete pose. Seule une intervention clot le parcours commercial.
-      leadId: selectedAppt.type === 'intervention' ? selectedAppt.lead_id : null,
-      previousStatus: selectedAppt.status,
     });
   }
   function handleCancelAppt() {

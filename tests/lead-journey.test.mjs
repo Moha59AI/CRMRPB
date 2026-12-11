@@ -43,10 +43,14 @@ test('la commerciale voit un funnel simplifie en cinq files de travail', async (
   assert.equal((funnel.match(/key: '(nouveau|qualifie|documents|onify_ready|rdv)'/g) ?? []).length, 5);
   assert.match(funnel, /statuses: \['new', 'to_call', 'calling', 'nrp'\]/);
   assert.match(funnel, /statuses: \['documents_received', 'onify_processing'\]/);
-  assert.match(shared, /statuses: \['intervention_done', 'payment_pending', 'converted'\]/);
+  assert.match(shared, /statuses: \['payment_pending', 'converted'\]/);
   assert.match(shared, /commercialPipelineStages\.map/);
   assert.match(page, /commercialFunnelStages\.map/);
   assert.match(page, /commercialStageForStatus\(l\.status\)/);
+  assert.match(shared, /key: 'intervention',[\s\S]*?statuses: \['intervention_done'\]/);
+  assert.match(page, /'Perdus' : 'Clôturés'/);
+  assert.match(page, /const consulteUneSortie = commercialExitStages\.some/);
+  assert.match(page, /estTelephone \|\| consulteUneSortie[\s\S]*?<ListeMobile/);
   assert.match(page, /profileCourant\?\.role === 'advisor' \? 'kanban' : 'table'/);
   assert.match(page, /Prochaine action/);
 });
@@ -94,16 +98,17 @@ test('perdu et cloture demandent confirmation et le succes attend la base', asyn
   assert.doesNotMatch(page, /updateStatusMutation\.mutate\([^;]+;\s*toast\.success/s);
 });
 
-test('la fiche ouvre un vrai rendez-vous pre-rempli et termine le parcours', async () => {
+test('la fiche ouvre un vrai rendez-vous prérempli sans clôturer elle-même le dossier', async () => {
   const dossier = await read('src/features/dossier/dossier-modal.tsx');
   const agenda = await read('src/features/calendar/calendar-page.tsx');
 
   assert.match(dossier, /createForLeadId: lead\.id/);
   assert.match(agenda, /initialLeadId/);
   assert.match(agenda, /form\.setValue\('leadId', initialLeadId\)/);
-  assert.match(agenda, /status: 'appointment_scheduled'/);
-  assert.match(agenda, /selectedAppt\.type === 'intervention'/);
-  assert.match(agenda, /status: 'converted'/);
+  assert.match(agenda, /await createAppointment\(data\)/);
+  assert.match(agenda, /await updateAppointment\(id, updates\)/);
+  assert.doesNotMatch(agenda, /updateLead\([^)]*status: '(?:appointment_scheduled|converted)'/);
+  assert.match(agenda, /queryKey: \['leads-funnel-summary'\]/);
 });
 
 test('les resultats d appel utilisent le meme vocabulaire', async () => {

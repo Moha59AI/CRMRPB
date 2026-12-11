@@ -55,7 +55,7 @@ import type {
 } from '@/types';
 
 import {
-  commercialActionForStatus, commercialFunnelStages, commercialStageForStatus,
+  commercialActionForStatus, commercialExitStages, commercialFunnelStages, commercialStageForStatus,
   commercialStatusLabel, leadStatusFilterOptions, leadStatusesForFilter,
   leadStageForStatus, statusSelectOptions, sourceSelectOptions, profileName,
   formatDate, leadName, vehicleLabel, vitrageLabel, LIBELLE_VITRAGE,
@@ -124,6 +124,7 @@ export function LeadsPage() {
   const [sourceFilter, setSourceFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [advisorFilter, setAdvisorFilter] = useState('all');
+  const consulteUneSortie = commercialExitStages.some((stage) => stage.key === statusFilter);
 
   // Une commerciale arrive directement sur le funnel. Les responsables et
   // administrateurs conservent la vue tableau, plus utile au pilotage global.
@@ -457,6 +458,20 @@ export function LeadsPage() {
             <span>RDV pris</span>
             <strong>{resumeTravail.rdv}</strong>
           </button>
+          {(['perdu', 'cloture'] as const).map((sortie) => (
+            <button
+              key={sortie}
+              type="button"
+              className="crm-leads-summary__item"
+              aria-pressed={statusFilter === sortie}
+              onClick={() => {
+                setVoirAArchiver(false);
+                setStatusFilter((actuel) => actuel === sortie ? 'all' : sortie);
+              }}
+            >
+              <span>{sortie === 'perdu' ? 'Perdus' : 'Clôturés'}</span>
+            </button>
+          ))}
           {selectionLeads.size > 0 && (
             <div className="crm-leads-summary__selection">
               {selectionLeads.size} sélectionné{selectionLeads.size > 1 ? 's' : ''}
@@ -622,7 +637,7 @@ export function LeadsPage() {
                 onOuvrir={(lead) => ouvrirIntervention(lead.id)}
                 onValider={() => mutationArchives.mutate([...selectionArchives])}
               />
-            ) : estTelephone || (estVueEtroite && view === 'table') ? (
+            ) : estTelephone || consulteUneSortie || (estVueEtroite && view === 'table') ? (
               <ListeMobile
                 leads={leads}
                 selection={selectionLeads}
@@ -1244,7 +1259,7 @@ function KanbanBoard({
         <span>NRP reste dans « À contacter »</span>
         {sortiesMasquees > 0 && (
           <span className="ml-auto font-medium">
-            {sortiesMasquees} sortie{sortiesMasquees > 1 ? 's' : ''} masquée{sortiesMasquees > 1 ? 's' : ''}
+            Retrouvez les dossiers sortis du pipeline dans les filtres.
           </span>
         )}
       </div>
