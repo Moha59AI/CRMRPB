@@ -111,6 +111,19 @@ test('le HTML des emails reste isole et les anciens messages sont enrichis progr
   assert.match(types, /email_html: string \| null/);
 });
 
+test('la recherche facultative de courriels sans HTML est indexee et ne bloque pas la releve en cas de timeout', async () => {
+  const [sync, migration] = await Promise.all([
+    read('supabase/functions/ionos-mail-sync/index.ts'),
+    read('supabase/migrations/20261211065323_communications_ionos_html_backfill_index.sql'),
+  ]);
+  const backfill = sync.slice(sync.indexOf('async function uidsSansHtml'), sync.indexOf('async function syncWorkspace'));
+  assert.match(backfill, /\.eq\('workspace_id', workspaceId\)[\s\S]*\.eq\('provider', PROVIDER\)/);
+  assert.match(backfill, /\.is\('email_html', null\)[\s\S]*\.not\('external_id', 'is', null\)/);
+  assert.match(backfill, /\.order\('created_at', \{ ascending: false \}\)[\s\S]*\.limit\(/);
+  assert.match(backfill, /if \(error\?\.code === '57014'\) \{[\s\S]*?return \[\];\s*\}\s*if \(error\) throw/);
+  assert.match(migration, /\(workspace_id, provider, created_at desc\)\s+include \(external_id\)\s+where email_html is null and external_id is not null/i);
+});
+
 test('un email peut etre rattache manuellement a un lead sans modifier son contenu', async () => {
   const [migration, service, dialog, inbox] = await Promise.all([
     read('supabase/migrations/20261005110000_email_html_manual_lead_link.sql'),
