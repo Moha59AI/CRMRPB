@@ -41,12 +41,28 @@ try {
     insert into invoices(workspace_id,affaire_id,status,amount_ttc,amount_paid,remaining_amount)
     values ('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000020','sent',1200,0,1200);
   `);
-  const migration = await sql('supabase/migrations/20261211090805_fiabiliser_etapes_commerciales.sql');
+  const migration = await sql('supabase/migrations/20261211093225_fiabiliser_etapes_commerciales.sql');
   await db.exec(migration);
-  const statuses = (await db.query('select status from leads order by id')).rows.map((row) => row.status);
-  assert.deepEqual(statuses, ['appointment_scheduled', 'payment_pending', 'lost']);
+  const stages = async () => (await db.query('select status from leads order by id')).rows.map((row) => row.status);
+  assert.deepEqual(await stages(), ['onify_processing', 'onify_processing', 'lost']);
 
-  const backfill = migration.slice(migration.indexOf('with reprise as materialized'));
+  // La reprise ponctuelle de production est volontairement séparée de la migration.
+  // Ici, on reproduit son garde-fou avec deux identifiants fictifs contrôlés.
+  const backfill = `
+    with controles(id,origine,cible) as (values
+      ('00000000-0000-0000-0000-000000000001'::uuid,'onify_processing','appointment_scheduled'),
+      ('00000000-0000-0000-0000-000000000002'::uuid,'onify_processing','payment_pending')
+    )
+    update leads l set status=c.cible
+    from controles c
+    where l.id=c.id and l.status=c.origine and l.archived_at is null
+      and public.etape_commerciale_depuis_pieces(
+        l.workspace_id,l.id,l.affaire_id,l.onify_case_id
+      )=c.cible;
+  `;
+  await db.exec(backfill);
+  assert.deepEqual(await stages(), ['appointment_scheduled', 'payment_pending', 'lost']);
+
   const [repeat] = await db.exec(backfill);
   assert.equal(repeat.affectedRows, 0, 'Relancer la reprise ne change aucune fiche');
 

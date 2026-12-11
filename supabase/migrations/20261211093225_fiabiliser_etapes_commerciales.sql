@@ -174,19 +174,3 @@ drop trigger invoices_avance_lead on public.invoices;
 create trigger invoices_avance_lead
 after insert or update of status, amount_ttc, amount_paid, remaining_amount, affaire_id, case_id
 on public.invoices for each row execute function public.avancer_lead_apres_facture();
-
--- Reprise idempotente : aucune réouverture des dossiers perdus, en SAV,
--- archivés ou déjà clôturés, aucun rapprochement par nom ou numéro de client.
-with reprise as materialized (
-  select l.id, public.etape_commerciale_depuis_pieces(
-    l.workspace_id, l.id, l.affaire_id, l.onify_case_id
-  ) as statut
-  from public.leads l
-  where l.archived_at is null and l.status not in ('lost', 'sav', 'converted')
-)
-update public.leads l
-set status = r.statut, next_action_at = null, updated_at = now()
-from reprise r
-where l.id = r.id and r.statut is not null and l.status is distinct from r.statut
-  and l.archived_at is null and l.status not in ('lost', 'sav', 'converted')
-  and (l.status <> 'payment_pending' or r.statut = 'converted');
