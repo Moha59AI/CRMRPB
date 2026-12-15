@@ -13,7 +13,7 @@ import {
   LayoutDashboard,
   ChartNoAxesCombined,
   DatabaseZap,
-  BrainCircuit,
+  FileSearch,
   Files,
   WalletCards,
   PackageOpen,
@@ -291,10 +291,10 @@ export const settingsNavSections: NavSection[] = [
         description: 'Compte publicitaire, coûts et attribution des clics',
       },
       {
-        label: 'Assistant IA',
+        label: 'PDF fournisseurs',
         path: '/settings/integrations/ai',
-        icon: BrainCircuit,
-        description: 'Résumé des leads et prochaine action suggérée',
+        icon: FileSearch,
+        description: 'Réglages de l’analyse des documents fournisseurs',
       },
       {
         label: 'Onify',

@@ -4,14 +4,21 @@ import test from 'node:test';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('le radar est disponible depuis toutes les pages protégées sans appel OpenAI', async () => {
-  const layout = await read('src/layouts/app-layout.tsx');
-  const radar = await read('src/features/ai/copilot-radar.tsx');
-  const service = await read('src/features/ai/copilot-radar-service.ts');
-  assert.match(layout, /<CopilotRadar \/>/);
-  assert.match(radar, /Centre d’action/);
-  assert.match(radar, /refetchInterval: 180_000/);
-  assert.doesNotMatch(service, /api\.openai\.com|lead-ai-assistant/);
+test("le copilote n’est plus monté dans le CRM et les PDF fournisseurs restent configurables", async () => {
+  const [layout, dossier, navigation, integrations, settings] = await Promise.all([
+    read('src/layouts/app-layout.tsx'),
+    read('src/features/dossier/dossier-contenu.tsx'),
+    read('src/config/navigation.ts'),
+    read('src/features/integrations/integrations-list-page.tsx'),
+    read('src/features/ai/ai-settings-page.tsx'),
+  ]);
+  assert.doesNotMatch(layout, /CopilotRadar|copilot-radar/);
+  assert.doesNotMatch(dossier, /LeadAiAssistant|lead-ai-assistant/);
+  for (const content of [navigation, integrations, settings]) {
+    assert.match(content, /PDF fournisseurs/);
+    assert.doesNotMatch(content, /Assistant IA|copilote/i);
+  }
+  assert.match(settings, /storeOpenAiKey/);
 });
 
 test('le radar couvre les domaines prioritaires et ouvre les vraies fiches', async () => {

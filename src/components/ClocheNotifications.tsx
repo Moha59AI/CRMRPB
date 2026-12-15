@@ -84,7 +84,7 @@ const APPARENCE_PAR_TYPE: Record<string, ApparenceNotification> = {
   },
   ai: {
     categorie: 'actions',
-    etiquette: 'Copilote',
+    etiquette: 'Analyse de dossier',
     Icone: Sparkles,
     classeIcone: 'bg-due-soft text-due',
   },
