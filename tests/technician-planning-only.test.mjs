@@ -18,7 +18,7 @@ test('le technicien est limite au planning partage', async () => {
   assert.match(permissions, /role === 'technician'/);
   assert.match(permissions, /chemin === '\/calendar'/);
   assert.match(permissions, /case 'technician': return '\/calendar'/);
-  assert.match(layout, /!estTechnicien && <CopilotRadar/);
+  assert.doesNotMatch(layout, /CopilotRadar/);
   assert.match(layout, /estMobile && <ClocheNotifications reduit mobile/);
   assert.match(layout, /notificationsEnabled=\{!!profile\?\.id\}/);
   assert.match(cloche, /planningSeulement && notification.type !== 'glass_ordered'/);

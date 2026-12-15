@@ -6,7 +6,6 @@ import { navSections, settingsNavSections, type NavSection } from '@/config/navi
 import { cheminAutorise } from '@/config/permissions';
 import { SelecteurTheme } from '@/components/SelecteurTheme';
 import { ClocheNotifications } from '@/components/ClocheNotifications';
-import { CopilotRadar } from '@/features/ai/copilot-radar';
 import { BarreOnglets } from '@/components/BarreOnglets';
 import { useTitrePage } from '@/hooks/use-titre-page';
 import { useEstMobile } from '@/hooks/use-media-query';
@@ -27,7 +26,6 @@ export function AppLayout() {
   const navigate = useNavigate();
   const { profile, impersonation, signOut } = useAuth();
   const estMobile = useEstMobile();
-  const estTechnicien = profile?.role === 'technician';
   useTitrePage();
   useLeadColorTheme();
 
@@ -206,8 +204,6 @@ export function AppLayout() {
             <Outlet />
           </div>
         </ErrorBoundary>
-
-        {!estTechnicien && <CopilotRadar />}
 
         <BarreOnglets
           role={profile?.role ?? null}

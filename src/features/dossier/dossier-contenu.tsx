@@ -23,7 +23,6 @@ import { StatusBadge } from '@/features/leads/status-badge';
 import { attenteDuLead } from '@/features/leads/anciennete';
 import { DocumentsClientPanel } from './documents-client-panel';
 import { FacturationClient } from '@/features/billing/facturation-client';
-import { LeadAiAssistant } from '@/features/ai/lead-ai-assistant';
 import { lireAttributionMeta } from '@/features/leads/meta-attribution';
 import { BonRemiseCadeauDialog } from './gift-voucher-dialog';
 import { RendezVousFichePanel } from './rendez-vous-fiche-panel';
@@ -249,12 +248,6 @@ export function DossierContenu({
             </Button>
           </div>
         </Bloc>
-
-        <LeadAiAssistant
-          lead={lead}
-          notes={notes ?? []}
-          onVoirHistorique={onVoirHistorique}
-        />
       </div>
 
       {/* Colonne laterale : historique et metadonnees stables, consultables

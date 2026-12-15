@@ -1,12 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  BellRing, BrainCircuit, CheckCircle2, FileSearch, KeyRound, ListChecks, Loader2,
-  Radar, ShieldCheck,
+  CheckCircle2, FileSearch, KeyRound, Loader2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/PageHeader';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -35,8 +33,8 @@ export function AiSettingsPage() {
   return (
     <>
       <PageHeader
-        title="Assistant IA"
-        description="Résumé des leads et aide à la prochaine action"
+        title="PDF fournisseurs"
+        description="Réglages de l’analyse automatique des documents fournisseurs"
         action={
           <Badge
             variant="secondary"
@@ -49,40 +47,6 @@ export function AiSettingsPage() {
       />
       <div className="flex-1 overflow-y-auto scrollbar-thin">
         <div className="gutter-x mx-auto max-w-3xl space-y-5 py-4 sm:py-6">
-          <Alert>
-            <ShieldCheck className="h-4 w-4" />
-            <AlertTitle>Le copilote alerte, le conseiller décide</AlertTitle>
-            <AlertDescription>
-              Le centre d’action classe les urgences, explique pourquoi elles remontent et vous permet de les traiter ou de les reporter. L’IA lit le détail d’une fiche uniquement lorsque vous lancez son analyse, puis propose une action sans modifier le lead.
-            </AlertDescription>
-          </Alert>
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            {[
-              {
-                icon: Radar,
-                title: 'Priorités classées',
-                description: 'Les trois actions au plus fort risque sont isolées du reste des alertes.',
-              },
-              {
-                icon: ListChecks,
-                title: 'Actions concrètes',
-                description: 'Ouvrir, traiter, reporter ou masquer sans modifier le dossier métier.',
-              },
-              {
-                icon: BellRing,
-                title: 'Moins de bruit',
-                description: 'Chaque utilisateur range ses alertes, sur ordinateur comme sur téléphone.',
-              },
-            ].map(({ icon: Icon, title, description }) => (
-              <Card key={title} className="rounded-xl p-4">
-                <Icon className="h-4 w-4 text-primary" />
-                <h2 className="mt-2 text-sm font-semibold">{title}</h2>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{description}</p>
-              </Card>
-            ))}
-          </div>
-
           <Card className="rounded-xl p-5">
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">

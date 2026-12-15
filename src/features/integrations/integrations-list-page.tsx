@@ -1,4 +1,4 @@
-import { BarChart3, BrainCircuit, DatabaseZap, Mail, Megaphone as MetaIcon, Webhook, Plus } from 'lucide-react';
+import { BarChart3, FileSearch, DatabaseZap, Mail, Megaphone as MetaIcon, Webhook, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -15,9 +15,9 @@ interface IntegrationCard {
 
 const integrations: IntegrationCard[] = [
   {
-    name: 'Assistant IA',
-    description: 'Résumés sourcés des leads, lecture des commentaires et prochaine action suggérée.',
-    icon: BrainCircuit,
+    name: 'PDF fournisseurs',
+    description: 'Réglages de l’analyse des bons de livraison, factures et avoirs fournisseurs.',
+    icon: FileSearch,
     path: '/settings/integrations/ai',
     available: true,
   },
