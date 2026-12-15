@@ -50,21 +50,6 @@ export function AiSettingsPage() {
           <Card className="rounded-xl p-5">
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <BrainCircuit className="h-5 w-5" />
-              </div>
-              <div>
-                <h2 className="text-sm font-semibold">Modèle d’analyse</h2>
-                <p className="mt-1 text-sm text-muted-foreground">GPT-5.6 Terra · raisonnement faible</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Le coût réel de chaque analyse est affiché dans la fiche du lead.
-                </p>
-              </div>
-            </div>
-          </Card>
-
-          <Card className="rounded-xl p-5">
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <FileSearch className="h-5 w-5" />
               </div>
               <div className="min-w-0 flex-1">
