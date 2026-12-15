@@ -170,19 +170,23 @@ export function FicheOverlay<T extends string>({
 
 /** Bouton de la barre d'actions mobile, commun aux fiches. */
 export function ActionMobile({
-  icone: Icone, label, onClick, desactive,
+  icone: Icone, label, onClick, desactive, principale = false,
 }: {
   icone: React.ComponentType<{ className?: string }>;
   label: string;
   onClick: () => void;
   desactive?: boolean;
+  principale?: boolean;
 }) {
   return (
     <button
       type="button" onClick={onClick} disabled={desactive}
-      className="flex flex-1 flex-col items-center gap-0.5 rounded-lg py-1.5 text-xs text-muted-foreground disabled:opacity-40"
+      className={cn(
+        'flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40',
+        principale ? 'bg-primary/10 font-semibold text-primary' : 'text-muted-foreground',
+      )}
     >
-      <Icone className="h-5 w-5" />
+      <Icone className="h-5 w-5" aria-hidden />
       {label}
     </button>
   );

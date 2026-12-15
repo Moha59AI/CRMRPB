@@ -151,6 +151,12 @@ export function AppointmentDialog({
   });
 
   function handleSubmit(values: AppointmentFormValues) {
+    if (ficheIntervention && values.type === 'intervention' && values.at_workshop && !values.address?.trim()) {
+      form.setError('address', { message: 'Renseigne l’adresse de l’atelier avant de créer le RDV.' });
+      document.getElementById('appt-addr')?.focus();
+      return;
+    }
+
     const startDateTime = new Date(`${values.date}T${values.startTime}`);
     const endDateTime = new Date(`${values.date}T${values.endTime}`);
     const associationInchangee = Boolean(appointment && (
@@ -200,6 +206,7 @@ export function AppointmentDialog({
   }
 
   const linkType = form.watch('linkType');
+  const rdvAtelier = form.watch('type') === 'intervention' && form.watch('at_workshop');
   const errors = form.formState.errors;
 
   // ---- Disponibilite de l'intervenant ----
@@ -257,7 +264,7 @@ export function AppointmentDialog({
     const adresse = adresseDifferente
       ? [lead.intervention_address, lead.intervention_postal_code, lead.intervention_city].filter(Boolean).join(' ')
       : [lead.address, lead.postal_code, lead.city].filter(Boolean).join(' ');
-    if (adresse && !form.getValues('address')?.trim()) {
+    if (adresse && !form.getValues('at_workshop') && !form.getValues('address')?.trim()) {
       form.setValue('address', adresse);
       setAdresseReprise(true);
 
@@ -405,13 +412,26 @@ export function AppointmentDialog({
                     <Checkbox
                       id="rdv-en-atelier"
                       checked={field.value}
-                      onCheckedChange={(checked) => field.onChange(checked === true)}
+                      onCheckedChange={(checked) => {
+                        const atelier = checked === true;
+                        field.onChange(atelier);
+                        form.clearErrors('address');
+                        if (atelier && adresseReprise) {
+                          // Éviter qu’un RDV atelier pointe vers le domicile.
+                          // Une adresse saisie manuellement n’est jamais effacée.
+                          form.setValue('address', '');
+                          setAdresseReprise(false);
+                          setLieu(null);
+                        } else if (!atelier && ficheIntervention) {
+                          reprendreDuLead(ficheIntervention.id);
+                        }
+                      }}
                       aria-describedby="rdv-en-atelier-aide"
                     />
                     <Label htmlFor="rdv-en-atelier">RDV en atelier</Label>
                   </div>
                   <p id="rdv-en-atelier-aide" className="pl-6 text-xs text-muted-foreground">
-                    Ajoute un repère violet au planning. Vérifiez l’adresse de l’intervention ci-dessous.
+                    Le repère violet apparaît sur le planning. Renseigne l’adresse de l’atelier ci-dessous.
                   </p>
                 </div>
               )}
@@ -501,12 +521,14 @@ export function AppointmentDialog({
           <div className="space-y-1.5">
             <ChampAdresse
               id="appt-addr"
-              label={form.watch('type') === 'intervention' && form.watch('at_workshop')
+              erreur={errors.address?.message}
+              label={rdvAtelier
                 ? "Adresse de l’atelier"
                 : "Adresse de l’intervention"}
               valeur={form.watch('address') ?? ''}
               onValeurChange={(v) => {
                 form.setValue('address', v);
+                form.clearErrors('address');
                 // Une saisie libre ne correspond plus au point choisi : le
                 // conserver placerait le rendez-vous à l'adresse précédente.
                 setLieu(null);
@@ -517,6 +539,7 @@ export function AppointmentDialog({
                   'address',
                   [a.address, a.postal_code, a.city].filter(Boolean).join(' '),
                 );
+                form.clearErrors('address');
                 setLieu(a);
                 setAdresseReprise(false);
               }}

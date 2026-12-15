@@ -32,6 +32,7 @@ import { prepareClientDocumentRequest } from '@/services/client-documents-servic
 import { DossierContenu } from './dossier-contenu';
 import { AppointmentDialog } from '@/features/calendar/appointment-dialog';
 import { createAppointment } from '@/services/planning-service';
+import { lienRendezVousPlanning } from '@/features/calendar/lien-rendez-vous-planning';
 import {
   ONGLETS, type OngletDossier, type EtatOuvertureDossier,
   etatApresRetour, etatVersFiche,
@@ -181,6 +182,15 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
   // (changer le statut, demander les documents) ecrivent immediatement.
   const brouillon = useBrouillon<Lead>(lead ?? undefined, leadId);
   useAvertirSiModifie(brouillon.estModifie);
+
+  function ouvrirRendezVousDansPlanning(rdv: Pick<Appointment, 'id' | 'start_time'>) {
+    if (brouillon.estModifie || majLead.isPending) {
+      toast.info('Enregistre ou annule les modifications de la fiche avant d’ouvrir le planning.');
+      return;
+    }
+    navigate(lienRendezVousPlanning(rdv));
+  }
+
 
   // Fermer en perdant sa saisie est le defaut que ce brouillon doit eviter :
   // on demande, plutot que de fermer ou de refuser.
@@ -487,6 +497,9 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
           <ActionMobile icone={Phone} label="Appeler" onClick={appeler} desactive={!lead.phone} />
           <ActionMobile icone={PhoneMissed} label="NRP" onClick={signalerNrp} desactive={!lead.phone || marquerNrp.isPending} />
           <ActionMobile icone={FileText} label="Documents" onClick={demanderDocuments} desactive={!lead.phone} />
+          {peutGererRendezVous && (
+            <ActionMobile icone={CalendarPlus} label="RDV" principale onClick={() => setFicheRendezVous(lead.id)} />
+          )}
         </>
       }
     >
@@ -499,6 +512,7 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
         onVoirHistorique={() => setOnglet('historique')}
         peutGererRendezVous={peutGererRendezVous}
         onPlanifierRendezVous={() => setFicheRendezVous(lead.id)}
+        onVoirRendezVousDansPlanning={ouvrirRendezVousDansPlanning}
       />
 
       {peutGererRendezVous && ficheRendezVous === lead.id && (

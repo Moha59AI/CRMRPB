@@ -16,7 +16,7 @@ import { fetchCommunications, fetchNotes, createNote } from '@/services/activity
 import { fetchTasks } from '@/services/planning-service';
 import { fetchInterventionsDuContact, analyserDoublon } from '@/services/leads-service';
 import { fetchOnifyGlassCaseByLeadId } from '@/services/cases-service';
-import type { Lead, Profile } from '@/types';
+import type { Appointment, Lead, Profile } from '@/types';
 import type { AnalyseDoublon } from '@/services/leads-service';
 import { ONGLETS, type OngletDossier } from './dossier-constants';
 import { StatusBadge } from '@/features/leads/status-badge';
@@ -62,11 +62,12 @@ interface DossierContenuProps {
   onVoirHistorique: () => void;
   peutGererRendezVous: boolean;
   onPlanifierRendezVous: () => void;
+  onVoirRendezVousDansPlanning: (rdv: Pick<Appointment, 'id' | 'start_time'>) => void;
 }
 
 export function DossierContenu({
   lead, profiles, onglet, onUpdate, enregistrement, onVoirHistorique,
-  peutGererRendezVous, onPlanifierRendezVous,
+  peutGererRendezVous, onPlanifierRendezVous, onVoirRendezVousDansPlanning,
 }: DossierContenuProps) {
   const queryClient = useQueryClient();
   const [nouvelleNote, setNouvelleNote] = useState('');
@@ -215,7 +216,8 @@ export function DossierContenu({
         <ProchaineAction lead={lead} />
 
         {peutGererRendezVous && (
-          <RendezVousFichePanel key={lead.id} leadId={lead.id} onPlanifier={onPlanifierRendezVous} />
+          <RendezVousFichePanel key={lead.id} leadId={lead.id}
+            onPlanifier={onPlanifierRendezVous} onVoirPlanning={onVoirRendezVousDansPlanning} />
         )}
 
         <LeadOverviewSummary
