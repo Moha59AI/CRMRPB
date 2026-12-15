@@ -26,7 +26,6 @@ export function AppLayout() {
   const navigate = useNavigate();
   const { profile, impersonation, signOut } = useAuth();
   const estMobile = useEstMobile();
-  const estTechnicien = profile?.role === 'technician';
   useTitrePage();
   useLeadColorTheme();
 
