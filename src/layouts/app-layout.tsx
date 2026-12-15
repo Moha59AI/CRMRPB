@@ -112,7 +112,7 @@ export function AppLayout() {
             initials={initials}
             name={[profile?.first_name, profile?.last_name].filter(Boolean).join(' ')}
             role={profile?.role}
-            notificationsEnabled={!estTechnicien}
+            notificationsEnabled={!!profile?.id}
           />
         )}
         {/* En-tete telephone : le menu complet vit dans un tiroir plutot que
@@ -176,9 +176,7 @@ export function AppLayout() {
           </Button>
 
           <div className="crm-mobile-notifications h-11 w-11 shrink-0">
-            {!estTechnicien && (
-              <>{estMobile && <ClocheNotifications reduit mobile />}</>
-            )}
+            {estMobile && <ClocheNotifications reduit mobile />}
           </div>
 
           <Avatar className="hidden h-8 w-8 shrink-0 ring-1 ring-white/15 min-[390px]:flex">
