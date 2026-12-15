@@ -7,23 +7,32 @@
 import { supabase } from '@/lib/supabase';
 import type { Notification } from '@/types';
 
-export async function fetchNotifications(limite = 30): Promise<Notification[]> {
+export async function fetchNotifications(limite = 30, planningSeulement = false): Promise<Notification[]> {
   const { data: userData } = await supabase.auth.getUser();
   const userId = userData.user?.id;
   if (!userId) return [];
 
-  const { data, error } = await supabase
+  const demande = supabase
     .from('notifications')
     .select('*')
     .eq('user_id', userId)
     .order('created_at', { ascending: false })
     .limit(limite);
+  const { data, error } = await (planningSeulement ? demande.eq('type', 'glass_ordered') : demande);
 
   if (error) throw new Error(error.message);
   return (data ?? []) as Notification[];
 }
 
-export async function compterNonLues(): Promise<number> {
+export async function compterNonLues(planningSeulement = false): Promise<number> {
+  if (planningSeulement) {
+    const { data: session } = await supabase.auth.getUser();
+    if (!session.user) return 0;
+    const { count, error } = await supabase.from('notifications').select('id', { head: true, count: 'exact' })
+      .eq('user_id', session.user.id).eq('type', 'glass_ordered').eq('read', false);
+    if (error) throw new Error(error.message);
+    return count ?? 0;
+  }
   const { data, error } = await supabase.rpc('compter_notifications_non_lues');
   if (error) throw new Error(error.message);
   return (data as number) ?? 0;
@@ -34,7 +43,15 @@ export async function marquerLue(id: string): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
-export async function marquerToutesLues(): Promise<number> {
+export async function marquerToutesLues(planningSeulement = false): Promise<number> {
+  if (planningSeulement) {
+    const { data: session } = await supabase.auth.getUser();
+    if (!session.user) return 0;
+    const { count, error } = await supabase.from('notifications').update({ read: true }, { count: 'exact' })
+      .eq('user_id', session.user.id).eq('type', 'glass_ordered').eq('read', false);
+    if (error) throw new Error(error.message);
+    return count ?? 0;
+  }
   const { data, error } = await supabase.rpc('marquer_notifications_lues');
   if (error) throw new Error(error.message);
   return (data as number) ?? 0;
