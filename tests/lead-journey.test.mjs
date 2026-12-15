@@ -102,10 +102,13 @@ test('la fiche ouvre un vrai rendez-vous prérempli sans clôturer elle-même le
   const dossier = await read('src/features/dossier/dossier-modal.tsx');
   const agenda = await read('src/features/calendar/calendar-page.tsx');
 
-  assert.match(dossier, /createForLeadId: lead\.id/);
-  assert.match(agenda, /initialLeadId/);
-  assert.match(agenda, /form\.setValue\('leadId', initialLeadId\)/);
-  assert.match(agenda, /await createAppointment\(data\)/);
+  const dialogue = await read('src/features/calendar/appointment-dialog.tsx');
+  assert.match(dossier, /ficheIntervention=\{lead\}/);
+  assert.match(dossier, /setFicheRendezVous\(lead\.id\)/);
+  assert.match(dialogue, /lead_id: ficheIntervention\?\.id/);
+  assert.match(dialogue, /form\.setValue\('leadId', id\)/);
+  assert.match(dossier, /await createAppointment\(data\)/);
+  assert.doesNotMatch(dossier, /updateLead\([^)]*status: '(?:appointment_scheduled|converted)'/);
   assert.match(agenda, /await updateAppointment\(id, updates\)/);
   assert.doesNotMatch(agenda, /updateLead\([^)]*status: '(?:appointment_scheduled|converted)'/);
   assert.match(agenda, /queryKey: \['leads-funnel-summary'\]/);

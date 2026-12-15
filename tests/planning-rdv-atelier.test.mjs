@@ -15,10 +15,14 @@ test('la case reste liée uniquement aux interventions et est restaurée en édi
   assert.equal(estRendezVousAtelier({ type: 'intervention', at_workshop: false }), false);
   assert.equal(estRendezVousAtelier({ type: 'intervention' }), false);
   assert.equal(estRendezVousAtelier({ type: 'call', at_workshop: true }), false);
-  assert.match(calendrier, /at_workshop: estRendezVousAtelier\(appointment\)/);
-  assert.match(calendrier, /at_workshop: estRendezVousAtelier\(values\)/);
-  assert.match(calendrier, /form\.watch\('type'\) === 'intervention' && \(\s*<Controller[\s\S]*?name="at_workshop"/);
-  assert.match(calendrier, /<Label htmlFor="rdv-en-atelier">RDV en atelier<\/Label>/);
+  const dialogue = await read('src/features/calendar/appointment-dialog.tsx');
+  const fiche = await read('src/features/dossier/rendez-vous-fiche-panel.tsx');
+  assert.match(dialogue, /if \(ficheIntervention\) donnees\.at_workshop = values\.type === 'intervention' && values\.at_workshop/);
+  assert.match(dialogue, /ficheIntervention && form\.watch\('type'\) === 'intervention' && \(\s*<Controller[\s\S]*?name="at_workshop"/);
+  assert.match(dialogue, /<Label htmlFor="rdv-en-atelier">RDV en atelier<\/Label>/);
+  assert.match(fiche, /<Label htmlFor=\{idCase\}>RDV en atelier<\/Label>/);
+  assert.match(fiche, /invalidateQueries\(\{ queryKey: \['appointments'\] \}\)/);
+  assert.doesNotMatch(calendrier, /ficheIntervention=|name="at_workshop"/);
   assert.match(calendrier, /peutEditer=\{!estTechnicien\}/);
 });
 
@@ -38,4 +42,13 @@ test('la migration est additive, sans reclassement ni changement des droits', as
   assert.doesNotMatch(sql, /\b(update |delete from|create policy|drop policy)\b/i);
   const service = await read('src/services/planning-service.ts');
   assert.match(service, /\.from\('appointments'\)[\s\S]*?\.select\(\`\*, leads/);
+});
+
+test('la fiche ne propose que ses interventions planifiées et vérifie l’écriture', async () => {
+  const service = await read('src/services/planning-service.ts');
+  assert.match(service, /STATUTS_RDV_FICHE = \['scheduled', 'confirmed'\]/);
+  assert.match(service, /interventionPlanifiee\(\)\.eq\('lead_id', leadId\)/);
+  assert.match(service, /interventionPlanifiee\(\)\.is\('lead_id', null\)\.in\('case_id', idsDossiers\)/);
+  assert.match(service, /update\(\{ at_workshop: atelier \}\)[\s\S]*?\.eq\('id', id\)\.eq\('type', 'intervention'\)/);
+  assert.match(service, /if \(!data\) throw new Error\('Ce rendez-vous ne peut plus être modifié\.'\)/);
 });

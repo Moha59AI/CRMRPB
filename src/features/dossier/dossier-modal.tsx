@@ -30,11 +30,13 @@ import { enregistrerResultatAppel } from '@/services/relances-service';
 import { messageNrp } from '@/features/relances/message-nrp';
 import { prepareClientDocumentRequest } from '@/services/client-documents-service';
 import { DossierContenu } from './dossier-contenu';
+import { AppointmentDialog } from '@/features/calendar/appointment-dialog';
+import { createAppointment } from '@/services/planning-service';
 import {
   ONGLETS, type OngletDossier, type EtatOuvertureDossier,
   etatApresRetour, etatVersFiche,
 } from './dossier-constants';
-import type { Lead, LeadStatus } from '@/types';
+import type { Appointment, Lead, LeadStatus } from '@/types';
 
 interface DossierModalProps {
   /** En plein écran (URL ouverte directement), il n'y a rien derrière à préserver. */
@@ -69,6 +71,8 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
   }, [leadId, ongletDemande]);
 
   const { profile } = useAuth();
+  const peutGererRendezVous = ['admin', 'manager', 'advisor'].includes(profile?.role ?? '');
+  const [ficheRendezVous, setFicheRendezVous] = useState<string | null>(null);
   // RLS ne laisse lire les factures qu'a l'administration : sans ce filtre,
   // un conseiller ouvrirait un onglet vide.
   const onglets = useMemo(
@@ -82,6 +86,24 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
     queryKey: ['lead', leadId],
     queryFn: () => fetchLeadById(leadId as string),
     enabled: !!leadId,
+  });
+
+  const creerRendezVous = useMutation({
+    mutationFn: async (data: Partial<Appointment>) => {
+      const result = await createAppointment(data);
+      if (result.error || !result.appointment) throw new Error(result.error ?? 'Rendez-vous non créé.');
+      return result.appointment;
+    },
+    onSuccess: (rdv) => {
+      setFicheRendezVous(null);
+      toast.success('Rendez-vous créé');
+      for (const cle of [
+        ['rendez-vous-fiche', rdv.lead_id], ['appointments'], ['interventions-carte'],
+        ['interventions-non-localisees'], ['lead', rdv.lead_id], ['leads'],
+        ['leads-funnel-summary'], ['relances'], ['relances-compteurs'],
+      ]) void queryClient.invalidateQueries({ queryKey: cle });
+    },
+    onError: (e: Error) => toast.error(messageErreurBase(e.message)),
   });
 
   const { data: profiles } = useQuery({
@@ -399,10 +421,12 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
           onClick={demanderDocuments} disabled={!lead.phone}>
           <FileText className="mr-1.5 h-3.5 w-3.5" />Documents
         </Button>
-        <Button size="sm" variant="outline" className="rounded-full"
-          onClick={() => navigate('/calendar', { state: { createForLeadId: lead.id } })}>
-          <CalendarPlus className="mr-1.5 h-3.5 w-3.5" />RDV
-        </Button>
+        {peutGererRendezVous && (
+          <Button size="sm" variant="outline" className="rounded-full"
+            onClick={() => setFicheRendezVous(lead.id)}>
+            <CalendarPlus className="mr-1.5 h-3.5 w-3.5" />RDV
+          </Button>
+        )}
         {lead.contact_id && (
           <Button size="sm" variant="ghost" className="rounded-full"
             onClick={() => navigate(`/clients/${lead.contact_id}`, { state: etatVersFiche(location) })}>
@@ -473,7 +497,23 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
         onUpdate={brouillon.modifier}
         enregistrement={majLead.isPending}
         onVoirHistorique={() => setOnglet('historique')}
+        peutGererRendezVous={peutGererRendezVous}
+        onPlanifierRendezVous={() => setFicheRendezVous(lead.id)}
       />
+
+      {peutGererRendezVous && ficheRendezVous === lead.id && (
+        <AppointmentDialog
+          key={lead.id}
+          open
+          ficheIntervention={lead}
+          profiles={profiles ?? []}
+          saving={creerRendezVous.isPending}
+          onOpenChange={(ouvert) => {
+            if (!ouvert && !creerRendezVous.isPending) setFicheRendezVous(null);
+          }}
+          onSave={(data) => creerRendezVous.mutate(data)}
+        />
+      )}
 
       <AlertDialog open={fermetureDemandee} onOpenChange={setFermetureDemandee}>
         <AlertDialogContent className="sm:rounded-2xl">
