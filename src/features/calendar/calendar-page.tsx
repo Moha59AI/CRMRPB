@@ -22,6 +22,7 @@ import {
   Gift,
   SlidersHorizontal,
   Pencil,
+  PackageCheck,
 } from 'lucide-react';
 import {
   format,
@@ -57,6 +58,7 @@ import {
 import { chercherConflits, journeeDe, type ConflitRendezVous } from '@/services/disponibilite-service';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -91,7 +93,7 @@ import { LIBELLE_STATUT_RDV, PASTILLE_STATUT_RDV } from './statut-rendez-vous';
 import { fetchCases } from '@/services/cases-service';
 import { fetchLeads, updateLead } from '@/services/leads-service';
 import {
-  clientDuRendezVous, createAppointment, deleteAppointment, fetchAppointments, updateAppointment,
+  clientDuRendezVous, createAppointment, deleteAppointment, enregistrerCommandeVitrage, fetchAppointments, updateAppointment,
   type AppointmentAvecClient,
 } from '@/services/planning-service';
 import { lienItineraire } from '@/services/adresse-service';
@@ -324,6 +326,12 @@ function AppointmentBlock({
       <div className="flex items-center gap-1">
         <Icon className={cn('h-3 w-3 shrink-0', isCancelled && 'opacity-50')} />
         <span className="truncate font-medium">{appt.title}</span>
+        {appt.type === 'intervention' && appt.glass_ordered && (
+          <span className="shrink-0 text-done" title="Pare-brise commandé">
+            <PackageCheck className="size-3" aria-hidden />
+            <span className="sr-only">Pare-brise commandé</span>
+          </span>
+        )}
       </div>
       {height > 38 && (
         <div className={cn('mt-0.5 text-[10px] tabular-nums opacity-80', isCancelled && 'line-through')}>
@@ -539,6 +547,11 @@ function RendezVousEnLigne({
           </span>
           <span className="truncate text-sm font-medium">{appt.title}</span>
         </span>
+        {appt.type === 'intervention' && appt.glass_ordered && (
+          <span className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-done">
+            <PackageCheck className="size-3" aria-hidden /> Pare-brise commandé
+          </span>
+        )}
         <span className="mt-0.5 flex items-center gap-1 text-[11px] opacity-80">
           <span className="shrink-0 tabular-nums">
             jusqu’à {formatTime(appt.end_time)}
@@ -888,6 +901,9 @@ function AppointmentDetailSheet({
   peutEditer,
   peutSupprimer,
   peutNaviguerHorsPlanning,
+  peutCocherCommande,
+  commandeEnCours,
+  onCommandeChange,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -904,6 +920,9 @@ function AppointmentDetailSheet({
   peutEditer: boolean;
   peutSupprimer: boolean;
   peutNaviguerHorsPlanning: boolean;
+  peutCocherCommande: boolean;
+  commandeEnCours: boolean;
+  onCommandeChange: (commande: boolean) => void;
   /** L'offre est ecrite sur le lead : les rendez-vous doivent etre relus. */
   onOffreEnregistree: () => void;
 }) {
@@ -960,6 +979,34 @@ function AppointmentDetailSheet({
               {LIBELLE_STATUT_RDV[appointment.status]}
             </Badge>
           </div>
+
+          {appointment.type === 'intervention' && (
+            <div className="rounded-xl border border-border p-3 text-sm">
+              <div className="flex items-center gap-2">
+                {peutCocherCommande && ['scheduled', 'confirmed'].includes(appointment.status) ? (
+                  <>
+                    <Checkbox
+                      id="planning-vitrage-commande"
+                      checked={appointment.glass_ordered === true}
+                      disabled={commandeEnCours}
+                      onCheckedChange={(checked) => onCommandeChange(checked === true)}
+                    />
+                    <Label htmlFor="planning-vitrage-commande">Pare-brise commandé</Label>
+                  </>
+                ) : (
+                  <>
+                    <PackageCheck className="size-4" aria-hidden />
+                    <span>{appointment.glass_ordered ? 'Pare-brise commandé' : 'Commande non renseignée'}</span>
+                  </>
+                )}
+              </div>
+              {peutCocherCommande && ['scheduled', 'confirmed'].includes(appointment.status) && (
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  La commerciale et les techniciens sont informés dans le CRM.
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Time */}
           <div className="flex items-center gap-2 text-sm">
@@ -1831,6 +1878,43 @@ export function CalendarPage() {
     refetchInterval: 30_000,
   });
 
+  // La cloche ouvre le jour et le rendez-vous concernés, y compris si
+  // l'utilisateur consulte déjà l'agenda avec des filtres actifs.
+  const lienPlanning = useMemo(() => new URLSearchParams(location.search), [location.search]);
+  const rdvNotification = lienPlanning.get('rdv');
+  const jourNotification = lienPlanning.get('jour');
+  useEffect(() => {
+    if (!rdvNotification || !jourNotification || !/^\d{4}-\d{2}-\d{2}$/.test(jourNotification)) return;
+    const date = new Date(`${jourNotification}T12:00:00`);
+    if (Number.isNaN(date.getTime())) return;
+    setCurrentDate(date);
+    setView('day');
+    setAdvisorFilter('all');
+    setTechFilter('all');
+    setStatusFilter('all');
+  }, [rdvNotification, jourNotification]);
+
+  useEffect(() => {
+    if (!rdvNotification) return;
+    const rdv = appointmentsQuery.data?.find((item) => item.id === rdvNotification);
+    if (!rdv) return;
+    setSelectedAppt(rdv);
+    setDetailOpen(true);
+    navigate(location.pathname, { replace: true });
+  }, [rdvNotification, appointmentsQuery.data, location.pathname, navigate]);
+
+  const commandeMutation = useMutation({
+    mutationFn: ({ id, commande }: { id: string; commande: boolean }) => enregistrerCommandeVitrage(id, commande),
+    onSuccess: (commande, { id }) => {
+      queryClient.setQueriesData<Appointment[]>({ queryKey: ['appointments'] },
+        (rdvs) => rdvs?.map((rdv) => rdv.id === id ? { ...rdv, glass_ordered: commande } : rdv));
+      setSelectedAppt((rdv) => rdv?.id === id ? { ...rdv, glass_ordered: commande } : rdv);
+      void queryClient.invalidateQueries({ queryKey: ['appointments'] });
+      toast.success(commande ? 'Pare-brise marqué comme commandé' : 'Commande décochée');
+    },
+    onError: (err) => toast.error('Commande non modifiée', { description: err.message }),
+  });
+
   useEffect(() => {
     if (!profile?.workspace_id) return;
 
@@ -2346,7 +2430,11 @@ export function CalendarPage() {
       <AppointmentDetailSheet
         open={detailOpen}
         onOpenChange={setDetailOpen}
-        appointment={selectedAppt}
+        appointment={selectedAppt && {
+          ...selectedAppt,
+          glass_ordered: appointmentsQuery.data?.find((rdv) => rdv.id === selectedAppt.id)?.glass_ordered
+            ?? selectedAppt.glass_ordered,
+        }}
         profiles={profiles}
         onConfirm={handleConfirm}
         onComplete={handleComplete}
@@ -2359,6 +2447,11 @@ export function CalendarPage() {
         peutEditer={!estTechnicien}
         peutSupprimer={!estTechnicien}
         peutNaviguerHorsPlanning={!estTechnicien}
+        peutCocherCommande={['admin', 'manager', 'advisor'].includes(profile?.role ?? '')}
+        commandeEnCours={commandeMutation.isPending || updateMutation.isPending}
+        onCommandeChange={(commande) => {
+          if (selectedAppt) commandeMutation.mutate({ id: selectedAppt.id, commande });
+        }}
         onOffreEnregistree={() => {
           queryClient.invalidateQueries({ queryKey: ['appointments'] });
           queryClient.invalidateQueries({ queryKey: ['leads'] });
