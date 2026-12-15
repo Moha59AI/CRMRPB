@@ -155,6 +155,39 @@ export async function enregistrerCommandeVitrage(id: string, commande: boolean):
   return data.glass_ordered === true;
 }
 
+export type RendezVousFiche = Pick<Appointment, 'id' | 'title' | 'start_time' | 'status' | 'at_workshop'>;
+
+const CHAMPS_RDV_FICHE = 'id, title, start_time, status, at_workshop';
+const STATUTS_RDV_FICHE = ['scheduled', 'confirmed'];
+
+export async function fetchRendezVousFiche(leadId: string): Promise<RendezVousFiche[]> {
+  const interventionPlanifiee = () => supabase.from('appointments')
+    .select(CHAMPS_RDV_FICHE).eq('type', 'intervention').in('status', STATUTS_RDV_FICHE);
+
+  const [direct, dossiers] = await Promise.all([
+    interventionPlanifiee().eq('lead_id', leadId),
+    supabase.from('windscreen_cases').select('id').eq('lead_id', leadId),
+  ]);
+  if (direct.error || dossiers.error) throw new Error(direct.error?.message ?? dossiers.error?.message);
+  const idsDossiers = (dossiers.data ?? []).map(({ id }) => id);
+  const rattaches = idsDossiers.length > 0
+    ? await interventionPlanifiee().is('lead_id', null).in('case_id', idsDossiers)
+    : { data: [], error: null };
+  if (rattaches.error) throw new Error(rattaches.error.message);
+
+  return [...(direct.data ?? []), ...(rattaches.data ?? [])]
+    .sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time));
+}
+
+export async function enregistrerRendezVousAtelier(id: string, atelier: boolean): Promise<boolean> {
+  const { data, error } = await supabase.from('appointments').update({ at_workshop: atelier })
+    .eq('id', id).eq('type', 'intervention').in('status', STATUTS_RDV_FICHE)
+    .select('at_workshop').maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('Ce rendez-vous ne peut plus être modifié.');
+  return data.at_workshop === true;
+}
+
 export async function deleteAppointment(id: string): Promise<{ error: string | null }> {
   const { error } = await supabase.from('appointments').delete().eq('id', id);
   return { error: error?.message ?? null };

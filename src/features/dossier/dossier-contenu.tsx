@@ -26,6 +26,7 @@ import { FacturationClient } from '@/features/billing/facturation-client';
 import { LeadAiAssistant } from '@/features/ai/lead-ai-assistant';
 import { lireAttributionMeta } from '@/features/leads/meta-attribution';
 import { BonRemiseCadeauDialog } from './gift-voucher-dialog';
+import { RendezVousFichePanel } from './rendez-vous-fiche-panel';
 import { LeadOverviewSummary } from './lead-overview-summary';
 import { OnifyLeadEnrichment } from './onify-glass-handoff';
 import { LeadTasksPanel } from '@/features/tasks/lead-tasks-panel';
@@ -59,10 +60,13 @@ interface DossierContenuProps {
   onUpdate: (updates: Partial<Lead>) => void;
   enregistrement: boolean;
   onVoirHistorique: () => void;
+  peutGererRendezVous: boolean;
+  onPlanifierRendezVous: () => void;
 }
 
 export function DossierContenu({
   lead, profiles, onglet, onUpdate, enregistrement, onVoirHistorique,
+  peutGererRendezVous, onPlanifierRendezVous,
 }: DossierContenuProps) {
   const queryClient = useQueryClient();
   const [nouvelleNote, setNouvelleNote] = useState('');
@@ -209,6 +213,10 @@ export function DossierContenu({
         {doublon && doublon.type !== 'aucun' && <BandeauDoublon analyse={doublon} />}
 
         <ProchaineAction lead={lead} />
+
+        {peutGererRendezVous && (
+          <RendezVousFichePanel key={lead.id} leadId={lead.id} onPlanifier={onPlanifierRendezVous} />
+        )}
 
         <LeadOverviewSummary
           lead={lead}
