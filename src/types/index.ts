@@ -454,6 +454,7 @@ export interface Appointment {
   address: string | null;
   type: AppointmentType;
   status: AppointmentStatus;
+  glass_ordered?: boolean;
   /**
    * Coordonnées du lieu du rendez-vous, distinctes de celles du lead :
    * une intervention peut avoir lieu ailleurs qu'au domicile du client.
