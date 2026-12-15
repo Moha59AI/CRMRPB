@@ -455,6 +455,8 @@ export interface Appointment {
   type: AppointmentType;
   status: AppointmentStatus;
   glass_ordered?: boolean;
+  /** L’intervention a lieu en atelier, indépendamment de son statut. */
+  at_workshop?: boolean;
   /**
    * Coordonnées du lieu du rendez-vous, distinctes de celles du lead :
    * une intervention peut avoir lieu ailleurs qu'au domicile du client.

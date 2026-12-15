@@ -23,6 +23,7 @@ import {
   SlidersHorizontal,
   Pencil,
   PackageCheck,
+  Wrench,
 } from 'lucide-react';
 import {
   format,
@@ -145,6 +146,24 @@ const STATUS_POINT: Record<AppointmentStatus, string> = {
   cancelled: 'bg-urgent/50',
   no_show: 'bg-due',
 };
+
+const STYLE_RDV_ATELIER = 'border-l-4 border-l-violet-600 dark:border-l-violet-400';
+const POINT_RDV_ATELIER = 'bg-violet-600 dark:bg-violet-400';
+
+function estRendezVousAtelier(rdv: Pick<Appointment, 'type' | 'at_workshop'>): boolean {
+  return rdv.type === 'intervention' && rdv.at_workshop === true;
+}
+
+function PastilleAtelier({ compacte = false }: { compacte?: boolean }) {
+  return (
+    <span className={cn(
+      'inline-flex shrink-0 items-center gap-1 rounded bg-violet-100 px-1 font-semibold text-violet-900 dark:bg-violet-950 dark:text-violet-200',
+      compacte ? 'text-[9px]' : 'text-xs',
+    )}>
+      <Wrench className="size-3" aria-hidden /> Atelier
+    </span>
+  );
+}
 
 const TYPE_ICONS: Record<AppointmentType, typeof Car> = {
   intervention: Car,
@@ -314,7 +333,8 @@ function AppointmentBlock({
       onClick={() => onApptClick(appt)}
       className={cn(
         'absolute overflow-hidden rounded-lg border px-1.5 py-1 text-left text-xs transition-shadow hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-ring/40',
-        STATUS_STYLES[appt.status]
+        STATUS_STYLES[appt.status],
+        estRendezVousAtelier(appt) && STYLE_RDV_ATELIER,
       )}
       style={{
         top: `${top}px`,
@@ -325,6 +345,7 @@ function AppointmentBlock({
     >
       <div className="flex items-center gap-1">
         <Icon className={cn('h-3 w-3 shrink-0', isCancelled && 'opacity-50')} />
+        {estRendezVousAtelier(appt) && <PastilleAtelier compacte />}
         <span className="truncate font-medium">{appt.title}</span>
         {appt.type === 'intervention' && appt.glass_ordered && (
           <span className="shrink-0 text-done" title="Pare-brise commandé">
@@ -537,6 +558,7 @@ function RendezVousEnLigne({
       className={cn(
         'flex min-h-[44px] w-full items-start gap-2 rounded-lg border px-2.5 py-2 text-left transition-shadow active:shadow-sm',
         STATUS_STYLES[appt.status],
+        estRendezVousAtelier(appt) && STYLE_RDV_ATELIER,
       )}
     >
       <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -546,6 +568,7 @@ function RendezVousEnLigne({
             {formatTime(appt.start_time)}
           </span>
           <span className="truncate text-sm font-medium">{appt.title}</span>
+          {estRendezVousAtelier(appt) && <PastilleAtelier />}
         </span>
         {appt.type === 'intervention' && appt.glass_ordered && (
           <span className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-done">
@@ -707,6 +730,7 @@ export function MonthView({
         {days.map((day) => {
           const key = format(day, 'yyyy-MM-dd');
           const dayAppts = apptsByDay.get(key) ?? [];
+          const nbAtelier = dayAppts.filter(estRendezVousAtelier).length;
           const inMonth = isSameMonth(day, currentDate);
           const isToday = isSameDay(day, today);
 
@@ -747,15 +771,18 @@ export function MonthView({
               {estMobile ? (
                 dayAppts.length > 0 && (
                   <div className="flex flex-wrap gap-0.5">
-                    {dayAppts.slice(0, 4).map((appt) => (
+                    {[...dayAppts.filter(estRendezVousAtelier),
+                      ...dayAppts.filter((appt) => !estRendezVousAtelier(appt))]
+                      .slice(0, 4).map((appt) => (
                       <span
                         key={appt.id}
-                        className={cn('h-1.5 w-1.5 rounded-full', STATUS_POINT[appt.status])}
+                        className={cn('h-1.5 w-1.5 rounded-full',
+                          estRendezVousAtelier(appt) ? POINT_RDV_ATELIER : STATUS_POINT[appt.status])}
                         aria-hidden
                       />
                     ))}
                     <span className="sr-only">
-                      {dayAppts.length} rendez-vous
+                      {dayAppts.length} rendez-vous{nbAtelier > 0 && `, dont ${nbAtelier} en atelier`}
                     </span>
                   </div>
                 )
@@ -771,9 +798,11 @@ export function MonthView({
                     }}
                     className={cn(
                       'block w-full truncate rounded px-1 py-0.5 text-left text-[10px] font-medium leading-tight transition-opacity hover:opacity-80',
-                      PASTILLE_STATUT_RDV[appt.status]
+                      PASTILLE_STATUT_RDV[appt.status],
+                      estRendezVousAtelier(appt) && STYLE_RDV_ATELIER,
                     )}
                   >
+                    {estRendezVousAtelier(appt) && <PastilleAtelier compacte />}{' '}
                     {formatTime(appt.start_time)} {appt.title}
                   </button>
                 ))}
@@ -965,6 +994,7 @@ function AppointmentDetailSheet({
               <Icon className="h-3 w-3" />
               {TYPE_LABELS[appointment.type]}
             </Badge>
+            {estRendezVousAtelier(appointment) && <PastilleAtelier />}
             <Badge
               variant="outline"
               className={cn(
@@ -1260,6 +1290,7 @@ const appointmentSchema = z
     endTime: z.string().min(1, "L'heure de fin est requise"),
     address: z.string().optional(),
     type: z.enum(['intervention', 'call', 'meeting', 'other']),
+    at_workshop: z.boolean(),
     assigned_user_id: z.string().optional(),
     linkType: z.enum(['none', 'case', 'lead']),
     caseId: z.string().optional(),
@@ -1282,6 +1313,7 @@ function appointmentFormValues(appointment?: Appointment | null): AppointmentFor
       endTime: '10:00',
       address: '',
       type: 'intervention',
+      at_workshop: false,
       assigned_user_id: '',
       linkType: 'none',
       caseId: '',
@@ -1297,6 +1329,7 @@ function appointmentFormValues(appointment?: Appointment | null): AppointmentFor
     endTime: format(new Date(appointment.end_time), 'HH:mm'),
     address: appointment.address ?? '',
     type: appointment.type,
+    at_workshop: estRendezVousAtelier(appointment),
     assigned_user_id: appointment.assigned_user_id ?? '',
     linkType: appointment.lead_id ? 'lead' : appointment.case_id ? 'case' : 'none',
     caseId: appointment.case_id ?? '',
@@ -1383,6 +1416,7 @@ function AppointmentDialog({
       end_time: endDateTime.toISOString(),
       address: values.address || null,
       type: values.type,
+      at_workshop: estRendezVousAtelier(values),
       assigned_user_id: values.assigned_user_id || null,
       // Certains rendez-vous Onify portent a la fois un lead et un dossier.
       // Modifier uniquement l'heure ne doit pas effacer cette seconde liaison.
@@ -1607,6 +1641,29 @@ function AppointmentDialog({
             </div>
           </div>
 
+          {form.watch('type') === 'intervention' && (
+            <Controller
+              control={form.control}
+              name="at_workshop"
+              render={({ field }) => (
+                <div className="space-y-1 rounded-lg border border-border p-3">
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id="rdv-en-atelier"
+                      checked={field.value}
+                      onCheckedChange={(checked) => field.onChange(checked === true)}
+                      aria-describedby="rdv-en-atelier-aide"
+                    />
+                    <Label htmlFor="rdv-en-atelier">RDV en atelier</Label>
+                  </div>
+                  <p id="rdv-en-atelier-aide" className="pl-6 text-xs text-muted-foreground">
+                    Ajoute un repère violet au planning. Vérifiez l’adresse de l’intervention ci-dessous.
+                  </p>
+                </div>
+              )}
+            />
+          )}
+
           {/* Link to case / lead */}
           <div className="space-y-1.5">
             <Label>Associer à</Label>
@@ -1686,7 +1743,9 @@ function AppointmentDialog({
           <div className="space-y-1.5">
             <ChampAdresse
               id="appt-addr"
-              label="Adresse de l'intervention"
+              label={form.watch('type') === 'intervention' && form.watch('at_workshop')
+                ? "Adresse de l’atelier"
+                : "Adresse de l’intervention"}
               valeur={form.watch('address') ?? ''}
               onValeurChange={(v) => {
                 form.setValue('address', v);
@@ -2351,6 +2410,9 @@ export function CalendarPage() {
 
       {/* Calendar body */}
       <div className="flex-1 overflow-x-auto p-2 sm:p-4 lg:p-6">
+        {hasAppts && view !== 'carte' && (
+          <div className="mb-2"><PastilleAtelier /></div>
+        )}
         {isLoading ? (
           <div className="space-y-3">
             <div className="flex gap-2">
@@ -2432,6 +2494,8 @@ export function CalendarPage() {
         onOpenChange={setDetailOpen}
         appointment={selectedAppt && {
           ...selectedAppt,
+          at_workshop: appointmentsQuery.data?.find((rdv) => rdv.id === selectedAppt.id)?.at_workshop
+            ?? selectedAppt.at_workshop,
           glass_ordered: appointmentsQuery.data?.find((rdv) => rdv.id === selectedAppt.id)?.glass_ordered
             ?? selectedAppt.glass_ordered,
         }}
