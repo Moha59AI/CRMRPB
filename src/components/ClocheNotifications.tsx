@@ -47,9 +47,6 @@ import {
   type EtatAlertes,
 } from '@/lib/alertes';
 
-const CLE_NOTIFICATIONS = ['notifications'] as const;
-const CLE_COMPTEUR = ['notifications-unread-count'] as const;
-
 type FiltreNotification = 'toutes' | 'non_lues' | 'leads' | 'actions' | 'messages';
 type CategorieNotification = Exclude<FiltreNotification, 'toutes' | 'non_lues'>;
 
@@ -70,6 +67,12 @@ const APPARENCE_PAR_TYPE: Record<string, ApparenceNotification> = {
   documents_received: {
     categorie: 'messages',
     etiquette: 'Documents',
+    Icone: FileCheck2,
+    classeIcone: 'bg-done-soft text-done',
+  },
+  glass_ordered: {
+    categorie: 'actions',
+    etiquette: 'Planning',
     Icone: FileCheck2,
     classeIcone: 'bg-done-soft text-done',
   },
@@ -168,6 +171,9 @@ export function ClocheNotifications({
   mobile?: boolean;
 }) {
   const { profile } = useAuth();
+  const planningSeulement = profile?.role === 'technician';
+  const CLE_NOTIFICATIONS = useMemo(() => ['notifications', profile?.id, planningSeulement] as const, [profile?.id, planningSeulement]);
+  const CLE_COMPTEUR = useMemo(() => ['notifications-unread-count', profile?.id, planningSeulement] as const, [profile?.id, planningSeulement]);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [ouvert, setOuvert] = useState(false);
@@ -190,7 +196,7 @@ export function ClocheNotifications({
     refetch: rechargerNotifications,
   } = useQuery({
     queryKey: CLE_NOTIFICATIONS,
-    queryFn: () => fetchNotifications(50),
+    queryFn: () => fetchNotifications(50, planningSeulement),
     enabled: !!profile?.id,
   });
 
@@ -199,7 +205,7 @@ export function ClocheNotifications({
     refetch: rechargerCompteur,
   } = useQuery({
     queryKey: CLE_COMPTEUR,
-    queryFn: compterNonLues,
+    queryFn: () => compterNonLues(planningSeulement),
     enabled: !!profile?.id,
   });
 
@@ -209,6 +215,7 @@ export function ClocheNotifications({
     if (!profile?.id) return;
 
     const desabonner = ecouterNotifications(profile.id, (notification) => {
+      if (planningSeulement && notification.type !== 'glass_ordered') return;
       queryClient.setQueryData<Notification[]>(CLE_NOTIFICATIONS, (actuelles = []) => {
         if (actuelles.some((actuelle) => actuelle.id === notification.id)) return actuelles;
         return [notification, ...actuelles].slice(0, 50);
@@ -248,7 +255,7 @@ export function ClocheNotifications({
         window.clearTimeout(minuteurRafraichissement.current);
       }
     };
-  }, [profile?.id, queryClient, alertes]);
+  }, [profile?.id, queryClient, alertes, planningSeulement, CLE_NOTIFICATIONS, CLE_COMPTEUR]);
 
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
@@ -326,7 +333,7 @@ export function ClocheNotifications({
     queryClient.setQueryData(CLE_COMPTEUR, 0);
 
     try {
-      await marquerToutesLues();
+      await marquerToutesLues(planningSeulement);
     } catch (error) {
       queryClient.setQueryData(CLE_NOTIFICATIONS, listeAvant);
       queryClient.setQueryData(CLE_COMPTEUR, compteurAvant);
