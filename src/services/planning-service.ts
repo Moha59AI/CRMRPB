@@ -142,6 +142,19 @@ export async function updateAppointment(id: string, updates: Partial<Appointment
   return { error: error?.message ?? null };
 }
 
+export async function enregistrerCommandeVitrage(id: string, commande: boolean): Promise<boolean> {
+  const { data, error } = await supabase.from('appointments')
+    .update({ glass_ordered: commande })
+    .eq('id', id)
+    .eq('type', 'intervention')
+    .in('status', ['scheduled', 'confirmed'])
+    .select('glass_ordered')
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('Ce rendez-vous ne peut plus être modifié.');
+  return data.glass_ordered === true;
+}
+
 export async function deleteAppointment(id: string): Promise<{ error: string | null }> {
   const { error } = await supabase.from('appointments').delete().eq('id', id);
   return { error: error?.message ?? null };
