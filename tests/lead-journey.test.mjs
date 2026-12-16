@@ -170,9 +170,12 @@ test('les notes récentes et leur saisie sont accessibles avant l’offre', asyn
   const resume = await read('src/features/dossier/lead-overview-summary.tsx');
   const notes = contenu.indexOf('aria-label="Notes du dossier"');
   assert.ok(notes >= 0 && notes < contenu.indexOf('<LeadOverviewSummary'));
-  assert.match(contenu, /notes\.slice\(0, 2\)/);
-  assert.match(contenu, /notes.length > 1 && "lg:grid-cols-2"/);
-  assert.match(contenu, /notes\.slice\(2\)/);
+  assert.match(contenu, /aria-label="Liste des notes du dossier"\s+tabIndex=\{0\}/);
+  assert.match(contenu, /max-h-56 overflow-y-auto/);
+  assert.match(contenu, /notes.map\(\(note, index\)/);
+  assert.match(contenu, /recente=\{index === 0\}/);
+  assert.match(contenu, /defilementNotes\.current\?\.scrollTo/);
+  assert.doesNotMatch(contenu, /notes\.slice\(/);
   assert.match(contenu, /whitespace-pre-wrap break-words/);
   assert.match(contenu, /createNote\(\{ lead_id: lead.id, content: nouvelleNote.trim\(\) \}\)/);
   assert.match(dossier, /<DossierContenu\s+key=\{lead.id\}/);
