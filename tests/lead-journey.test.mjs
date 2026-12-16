@@ -163,3 +163,19 @@ test('les étapes sont visibles et modifiables depuis la fiche, sans changer le 
   assert.match(service, /requete.select\('status'\).maybeSingle\(\)/);
   assert.match(service, /if \(!data\) return \{ error:/);
 });
+
+test('les notes récentes et leur saisie sont accessibles avant l’offre', async () => {
+  const contenu = await read('src/features/dossier/dossier-contenu.tsx');
+  const dossier = await read('src/features/dossier/dossier-modal.tsx');
+  const resume = await read('src/features/dossier/lead-overview-summary.tsx');
+  const notes = contenu.indexOf('aria-label="Notes du dossier"');
+  assert.ok(notes >= 0 && notes < contenu.indexOf('<LeadOverviewSummary'));
+  assert.match(contenu, /notes\.slice\(0, 2\)/);
+  assert.match(contenu, /notes.length > 1 && "lg:grid-cols-2"/);
+  assert.match(contenu, /notes\.slice\(2\)/);
+  assert.match(contenu, /whitespace-pre-wrap break-words/);
+  assert.match(contenu, /createNote\(\{ lead_id: lead.id, content: nouvelleNote.trim\(\) \}\)/);
+  assert.match(dossier, /<DossierContenu\s+key=\{lead.id\}/);
+  assert.match(resume, /<OffreDossier/);
+  assert.doesNotMatch(contenu, /titre="Note rapide"/);
+});

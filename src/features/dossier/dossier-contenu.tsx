@@ -18,7 +18,7 @@ import { fetchCommunications, fetchNotes, createNote } from '@/services/activity
 import { fetchTasks } from '@/services/planning-service';
 import { fetchInterventionsDuContact, analyserDoublon } from '@/services/leads-service';
 import { fetchOnifyGlassCaseByLeadId } from '@/services/cases-service';
-import type { Lead, Profile } from '@/types';
+import type { Lead, Note, Profile } from '@/types';
 import type { AnalyseDoublon } from '@/services/leads-service';
 import { ONGLETS, type OngletDossier } from './dossier-constants';
 import { StatusBadge } from '@/features/leads/status-badge';
@@ -73,6 +73,7 @@ export function DossierContenu({
   const queryClient = useQueryClient();
   const { actorProfile, impersonation } = useAuth();
   const [nouvelleNote, setNouvelleNote] = useState('');
+  const [saisieNoteOuverte, setSaisieNoteOuverte] = useState(false);
   const [bonCadeauOuvert, setBonCadeauOuvert] = useState(false);
 
   const { data: onifyCase } = useQuery({
@@ -87,7 +88,7 @@ export function DossierContenu({
     queryKey: ['lead-communications', lead.id],
     queryFn: () => fetchCommunications({ leadId: lead.id }),
   });
-  const { data: notes } = useQuery({
+  const { data: notes, isLoading: chargeNotes, isError: erreurNotes, refetch: relireNotes } = useQuery({
     queryKey: ['lead-notes', lead.id],
     queryFn: () => fetchNotes({ leadId: lead.id }),
   });
@@ -115,11 +116,12 @@ export function DossierContenu({
   const ajouterNote = useMutation({
     mutationFn: async () => {
       const result = await createNote({ lead_id: lead.id, content: nouvelleNote.trim() });
-      if (result.error) throw new Error(result.error);
+      if (result.error || !result.note) throw new Error(result.error ?? 'La note n’a pas été enregistrée.');
       return result.note;
     },
     onSuccess: () => {
       setNouvelleNote('');
+      setSaisieNoteOuverte(false);
       queryClient.invalidateQueries({ queryKey: ['lead-notes', lead.id] });
       toast.success('Note ajoutée');
     },
@@ -221,6 +223,66 @@ export function DossierContenu({
     <>
       <div className="space-y-4">
         {doublon && doublon.type !== 'aucun' && <BandeauDoublon analyse={doublon} />}
+        <section aria-label="Notes du dossier" className="min-w-0 rounded-xl border border-primary/25 bg-card p-3 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <StickyNote aria-hidden className="h-4 w-4 text-primary" />
+              Notes du dossier
+            </h2>
+            <Button type="button" size="sm" variant="outline" className="rounded-full"
+              aria-expanded={saisieNoteOuverte}
+              onClick={() => setSaisieNoteOuverte(!saisieNoteOuverte)}
+              disabled={ajouterNote.isPending}>
+              {saisieNoteOuverte ? 'Masquer la saisie' : 'Ajouter une note'}
+            </Button>
+          </div>
+          {saisieNoteOuverte && (
+            <form className="mt-3 max-w-3xl space-y-2" onSubmit={(event) => {
+              event.preventDefault();
+              if (nouvelleNote.trim() && !ajouterNote.isPending) ajouterNote.mutate();
+            }}>
+              <Textarea
+                aria-label="Nouvelle note"
+                autoFocus
+                value={nouvelleNote}
+                onChange={(e) => setNouvelleNote(e.target.value)}
+                placeholder="Ce qui s’est dit pendant l’appel…"
+                className="min-h-[80px] rounded-lg"
+                disabled={ajouterNote.isPending}
+              />
+              <div className="flex justify-end">
+                <Button type="submit" size="sm" className="rounded-full"
+                  disabled={!nouvelleNote.trim() || ajouterNote.isPending}>
+                  <Send aria-hidden className="mr-1.5 h-3.5 w-3.5" />
+                  Enregistrer la note
+                </Button>
+              </div>
+            </form>
+          )}
+          {chargeNotes ? <Skeleton className="mt-3 h-12 w-full" />
+            : erreurNotes ? (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground" role="status">
+                Notes indisponibles.
+                <Button type="button" size="sm" variant="ghost" onClick={() => void relireNotes()}>Réessayer</Button>
+              </div>
+            ) : notes && notes.length > 0 ? (
+              <>
+                <ul className={cn("mt-3 grid gap-2", notes.length > 1 && "lg:grid-cols-2")}>
+                  {notes.slice(0, 2).map((note) => <NoteLisible key={note.id} note={note} profiles={profiles} />)}
+                </ul>
+                {notes.length > 2 && (
+                  <details className="mt-2">
+                    <summary className="cursor-pointer rounded py-1 text-sm font-medium text-primary">
+                      Voir les autres notes ({notes.length - 2})
+                    </summary>
+                    <ul className={cn("mt-2 grid gap-2", notes.length > 3 && "lg:grid-cols-2")}>
+                      {notes.slice(2).map((note) => <NoteLisible key={note.id} note={note} profiles={profiles} />)}
+                    </ul>
+                  </details>
+                )}
+              </>
+            ) : <p className="mt-2 text-sm text-muted-foreground">Aucune note sur ce dossier.</p>}
+        </section>
         <ProchaineAction lead={lead} onVoirDocuments={onVoirDocuments} />
         <LeadOverviewSummary
           lead={lead}
@@ -241,24 +303,6 @@ export function DossierContenu({
           tasks={taches ?? []}
         />
 
-        <Bloc titre="Note rapide">
-          <Textarea
-            value={nouvelleNote}
-            onChange={(e) => setNouvelleNote(e.target.value)}
-            placeholder="Ce qui s'est dit pendant l'appel…"
-            className="min-h-[80px] rounded-lg"
-          />
-          <div className="mt-2 flex justify-end">
-            <Button
-              size="sm" className="rounded-full"
-              disabled={!nouvelleNote.trim() || ajouterNote.isPending}
-              onClick={() => ajouterNote.mutate()}
-            >
-              <Send className="mr-1.5 h-3.5 w-3.5" />
-              Ajouter
-            </Button>
-          </div>
-        </Bloc>
       </div>
 
       {/* Colonne laterale : historique et metadonnees stables, consultables
@@ -388,6 +432,19 @@ function ProchaineAction({ lead, onVoirDocuments }: { lead: Lead; onVoirDocument
       </div>
       {attendDocuments && <Button type="button" size="sm" variant="outline" onClick={onVoirDocuments}>Voir les documents</Button>}
     </div>
+  );
+}
+
+function NoteLisible({ note, profiles }: { note: Note; profiles: Profile[] }) {
+  const auteur = profiles.find((profil) => profil.id === note.user_id);
+  return (
+    <li className="min-w-0 rounded-lg bg-muted/50 px-3 py-2">
+      <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">{note.content}</p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {auteur ? `${profileName(auteur)} · ` : ''}
+        <time dateTime={note.created_at}>{formatDateTime(note.created_at)}</time>
+      </p>
+    </li>
   );
 }
 

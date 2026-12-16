@@ -466,6 +466,7 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
         />
       </div>
       <DossierContenu
+        key={lead.id}
         lead={brouillon.valeur ?? lead}
         profiles={profiles ?? []}
         onglet={onglet}
