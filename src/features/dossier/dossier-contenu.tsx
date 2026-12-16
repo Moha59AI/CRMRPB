@@ -120,11 +120,11 @@ export function DossierContenu({
       if (result.error || !result.note) throw new Error(result.error ?? 'La note n’a pas été enregistrée.');
       return result.note;
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       setNouvelleNote('');
       setSaisieNoteOuverte(false);
+      await queryClient.invalidateQueries({ queryKey: ['lead-notes', lead.id] });
       defilementNotes.current?.scrollTo({ top: 0 });
-      queryClient.invalidateQueries({ queryKey: ['lead-notes', lead.id] });
       toast.success('Note ajoutée');
     },
     onError: (e: Error) => toast.error(e.message),
@@ -274,7 +274,7 @@ export function DossierContenu({
               <>
                 <div ref={defilementNotes} role="region" aria-label="Liste des notes du dossier"
                   tabIndex={0}
-                  className="mt-3 max-h-56 overflow-y-auto rounded-lg pr-1 scrollbar-thin focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:max-h-64">
+                  className="mt-3 max-h-56 overflow-y-auto rounded-lg pr-1 scrollbar-thin [overflow-anchor:none] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:max-h-64">
                   <ul className="divide-y divide-border">
                     {notes.map((note, index) => (
                       <NoteLisible key={note.id} note={note} profiles={profiles} recente={index === 0} />
