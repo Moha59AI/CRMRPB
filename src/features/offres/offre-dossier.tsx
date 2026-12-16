@@ -4,8 +4,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/features/auth/auth-context';
 import type { Lead } from '@/types';
-import { afficherEuros, calculerOffreMax, lireEncaissement, lireMontant, OFFRES_DU_SITE, trouverModele } from './bareme';
-import { rolesOffres, useCatalogueOffres, useFacturesOffres } from './offres-service';
+import { afficherEuros, calculerOffreMax, lireMontant, OFFRES_DU_SITE, trouverModele, type EncaissementOffre } from './bareme';
+import { rolesOffres, useCatalogueOffres, useEncaissementOffre } from './offres-service';
 
 interface Props {
   lead: Lead;
@@ -20,7 +20,7 @@ export function OffreDossier({ lead, disabled, onUpdate }: Props) {
   const catalogue = useCatalogueOffres(lead.workspace_id);
   const vitrageCompatible = lead.glass_type == null || lead.glass_type === 'pare_brise';
   const modele = trouverModele(catalogue.data?.modeles ?? [], lead.vehicle_make ?? '', lead.vehicle_model ?? '');
-  const factures = useFacturesOffres(lead.workspace_id, lead.affaire_id, autorise && vitrageCompatible && Boolean(catalogue.data?.bareme && modele));
+  const factures = useEncaissementOffre(lead.workspace_id, lead.id, autorise && vitrageCompatible && Boolean(catalogue.data?.bareme && modele));
   if (!autorise) return null;
   if (catalogue.isError) return <p role="status" className="text-xs text-muted-foreground">Barème des offres indisponible.</p>;
   if (catalogue.isPending) return <p role="status" className="text-xs text-muted-foreground">Chargement du barème des offres…</p>;
@@ -43,7 +43,7 @@ export function OffreDossier({ lead, disabled, onUpdate }: Props) {
     </div>
     {!modele ? <p className="text-xs text-muted-foreground">Aucun plafond sans modèle identifié dans le barème.</p>
       : <CalculDossier key={JSON.stringify([lead.id, modele.marque, modele.modele])}
-          modele={modele} bareme={catalogue.data.bareme} pointage={lireEncaissement(factures.data ?? [])}
+          modele={modele} bareme={catalogue.data.bareme} pointage={factures.data ?? { statut: 'a_verifier' }}
           indisponible={factures.isError || !lead.affaire_id} chargement={factures.isPending}
           vitrageConfirme={lead.glass_type === 'pare_brise'} />}
     <details className="text-xs text-muted-foreground">
@@ -57,7 +57,7 @@ export function OffreDossier({ lead, disabled, onUpdate }: Props) {
 function CalculDossier({ modele, bareme, pointage, indisponible, chargement, vitrageConfirme }: {
   modele: NonNullable<ReturnType<typeof trouverModele>>;
   bareme: Parameters<typeof calculerOffreMax>[0];
-  pointage: ReturnType<typeof lireEncaissement>;
+  pointage: EncaissementOffre;
   indisponible: boolean;
   chargement: boolean;
   vitrageConfirme: boolean;
@@ -71,8 +71,8 @@ function CalculDossier({ modele, bareme, pointage, indisponible, chargement, vit
   const achat = cout.trim() ? coutSaisi : modele.reference_achat_ht;
   const resultat = calculerOffreMax(bareme, ttc, achat, confirme ? pointage.tva : 20, modele.plafond);
   const repere = !confirme || coutSaisi === null || !vitrageConfirme;
-  const attente = indisponible || pointage.statut === 'a_verifier' ? 'Règlement à vérifier'
-    : chargement ? 'Vérification du règlement…'
+  const attente = chargement ? 'Vérification du règlement…'
+    : indisponible || pointage.statut === 'a_verifier' ? 'Règlement à vérifier'
     : pointage.statut === 'en_attente' ? 'Attendre le règlement complet'
     : ttc === null ? 'Pas d’encaissement vérifié pour ce modèle'
     : 'Coût du pare-brise à renseigner';

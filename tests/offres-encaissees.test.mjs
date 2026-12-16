@@ -14,7 +14,7 @@ const base = { status: 'paid', amount_paid: 875, amount_ttc: 1105,
   remaining_amount: 0, payment_data_complete: true, credit_data_complete: true, tva_rate: 20 };
 
 test('minoration : applique le palier du montant réglé, jamais celui de la facture', () => {
-  const lu = lire([base]);
+  const lu = lire({ statut: 'solde', ttc: base.amount_paid, tva: base.tva_rate });
   assert.deepEqual(lu, { statut: 'solde', ttc: 875, tva: 20 });
   assert.equal(offre(r, lu.ttc, 115, lu.tva, null).montant, 190);
   assert.equal(offre(r, base.amount_ttc, 115, lu.tva, null).montant, 210);
@@ -31,15 +31,12 @@ test('franchit les paliers au centime et arrondit vers le bas sans entamer le re
   assert.equal(offre(r, 1000, null, 20, null).statut, 'incomplet');
 });
 
-test('un dossier partiel même à reste zéro, un doublon ou un écart ne donne pas de plafond définitif', () => {
-  assert.equal(lire([]).statut, 'absent');
-  assert.equal(lire([{ ...base, status: 'partial' }]).statut, 'en_attente');
-  assert.equal(lire([{ ...base, remaining_amount: 10 }]).statut, 'en_attente');
-  assert.equal(lire([{ ...base, amount_paid: 1500 }]).statut, 'a_verifier');
-  assert.equal(lire([{ ...base, payment_data_complete: false }]).statut, 'a_verifier');
-  assert.equal(lire([{ ...base, credit_data_complete: false }]).statut, 'a_verifier');
-  assert.equal(lire([base, base]).statut, 'a_verifier');
-  assert.equal(lire([base, { ...base, status: 'cancelled' }]).statut, 'solde');
+test('aucune réponse, ou une réponse invalide, ne se confond avec une absence de facture', () => {
+  assert.equal(lire(null).statut, 'a_verifier');
+  assert.equal(lire({ statut: 'absent' }).statut, 'absent');
+  assert.equal(lire({ statut: 'en_attente' }).statut, 'en_attente');
+  assert.equal(lire({ statut: 'solde', ttc: 875, tva: null }).statut, 'a_verifier');
+  assert.equal(lire({ statut: 'solde', ttc: 0, tva: 20 }).statut, 'a_verifier');
 });
 
 test('le calcul suit une modification d’administration et une TVA connue différente', () => {
