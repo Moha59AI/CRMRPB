@@ -1,3 +1,5 @@
+import { useAuth } from '@/features/auth/auth-context';
+import { PhotosInterventionFiche } from '@/features/techniciens/photos-intervention';
 import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -68,6 +70,7 @@ export function DossierContenu({
   peutGererRendezVous, onPlanifierRendezVous,
 }: DossierContenuProps) {
   const queryClient = useQueryClient();
+  const { actorProfile, impersonation } = useAuth();
   const [nouvelleNote, setNouvelleNote] = useState('');
   const [bonCadeauOuvert, setBonCadeauOuvert] = useState(false);
 
@@ -159,7 +162,10 @@ export function DossierContenu({
   }
 
   if (onglet === 'documents') {
-    return <DocumentsClientPanel lead={lead} />;
+    return <>
+      {actorProfile?.dans_zone_test && !impersonation && <div className="mx-auto mb-4 max-w-3xl"><PhotosInterventionFiche dossierId={lead.id} /></div>}
+      <DocumentsClientPanel lead={lead} />
+    </>;
   }
 
   // La facturation ne depend pas du dossier vitrage : elle vit sur le client,

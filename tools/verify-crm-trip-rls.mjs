@@ -35,6 +35,8 @@ insert into public.appointments values
  ('${unassigned}','${w}','${t}','intervention',false,'confirmed'),
  ('${closed}','${w}','${t}','intervention',false,'confirmed');`);
 await db.exec(await fs.readFile(process.argv[2],'utf8'));
+const withPhotos = Boolean(process.argv[3]);
+if (withPhotos) await db.exec(await fs.readFile(process.argv[3],'utf8'));
 await db.exec(`insert into public.crm_trip_pilots select id, workspace_id, assigned_user_id, now()-interval '10 minutes',
 case when id='${closed}' then now()-interval '1 minute' else now()+interval '10 minutes' end
 from public.appointments where id not in ('${unassigned}');`);
@@ -45,6 +47,7 @@ const positions=async()=>(await db.query('select appointment_id from public.crm_
 await role(t);
 await assert.rejects(write(ap2));await assert.rejects(write(work));await assert.rejects(write(unassigned));await assert.rejects(write(closed));
 await assert.rejects(pos(ap,50));
+if (withPhotos) await assert.rejects(write(ap,'termine'));
 assert.equal((await write(ap)).rows[0].phase,'en_route');
 assert.equal((await pos(ap,50)).rows.length,1);
 assert.equal((await db.query("update public.crm_trip_position set latitude=50.6002 where appointment_id=$1 returning expires_at",[ap])).rows.length,1);
@@ -64,8 +67,18 @@ await db.exec("reset role; alter table public.crm_trip_position disable trigger 
 await role(admin);assert.equal(await positions(),0);
 await db.exec('reset role; delete from public.crm_trip_position where expires_at <= now();');
 await role(t);await pos(ap,52);
+if (withPhotos) await assert.rejects(db.query("update public.crm_trip_state set phase='termine' where appointment_id=$1",[ap]));
 assert.equal((await db.query("update public.crm_trip_state set phase='arrive' where appointment_id=$1 returning phase",[ap])).rows[0].phase,'arrive');
 await assert.rejects(db.query("update public.crm_trip_state set phase='en_route' where appointment_id=$1",[ap]));
 await role(admin);assert.equal(await positions(),0);
+if (withPhotos) {
+ await role(t);
+ assert.equal((await db.query("update public.crm_trip_state set phase='termine' where appointment_id=$1 returning phase,eta_minutes",[ap])).rows[0].phase,'termine');
+ await assert.rejects(pos(ap,53));
+ await assert.rejects(db.query("update public.crm_trip_state set phase='arrive' where appointment_id=$1",[ap]));
+ await role(advisor);
+ assert.equal((await db.query('select phase from public.crm_trip_state')).rows.length,0);
+ console.log('PASS: finish only after arrival; finished trips stay closed to location.');
+}
 console.log('PASS: consent window, assignment, no GPS before departure, roles, tenants, impersonation, anonymous, stop, expiry, and arrival.');
 } finally { await db.close(); }
