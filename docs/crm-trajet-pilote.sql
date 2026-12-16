@@ -33,6 +33,7 @@ grant insert (appointment_id,share_id,latitude,longitude), update (latitude,long
 
 create policy crm_trip_pilot_reader on public.crm_trip_pilots for select to authenticated using (
   workspace_id = (select public.get_workspace_id())
+  and exists (select 1 from public.workspaces w where w.id=crm_trip_pilots.workspace_id and w.est_zone_test)
   and (select auth.uid()) = (select public.utilisateur_effectif())
   and ((select public.mon_role()) in ('admin','manager') or
        ((select public.mon_role()) = 'technician' and technician_id = (select auth.uid())))
@@ -47,7 +48,7 @@ create policy crm_trip_state_reader on public.crm_trip_state for select to authe
 create view public.crm_trip_writable with (security_invoker = true) as
 select p.appointment_id, p.closes_at
 from public.crm_trip_pilots p join public.appointments a on a.id=p.appointment_id
-where p.technician_id=(select auth.uid()) and (select public.mon_role())='technician'
+where p.technician_id=(select auth.uid()) and (select public.mon_role()) in ('technician','admin')
   and a.assigned_user_id=p.technician_id and a.workspace_id=p.workspace_id
   and a.type='intervention' and a.at_workshop is false
   and a.status in ('scheduled','confirmed') and now() >= p.opens_at and now() < p.closes_at;

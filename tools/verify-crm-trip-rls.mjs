@@ -16,16 +16,16 @@ create function auth.uid() returns uuid language sql stable as $q$
 $q$;
 create function cron.schedule(text,text,text) returns bigint language sql as $q$ select 1 $q$;
 grant usage on schema auth to authenticated, anon;
-create table public.workspaces (id uuid primary key);
+create table public.workspaces (id uuid primary key, est_zone_test boolean not null);
 create table public.profiles(id uuid primary key,workspace_id uuid not null,role text not null);
 create table public.appointments(id uuid primary key,workspace_id uuid not null,assigned_user_id uuid,type text not null,at_workshop boolean not null,status text not null);
 create function public.utilisateur_effectif() returns uuid language sql stable as $q$ select coalesce(nullif(current_setting('app.acting',true),'')::uuid, auth.uid()) $q$;
 create function public.get_workspace_id() returns uuid language sql security definer stable as $q$ select workspace_id from public.profiles where id=auth.uid() $q$;
 create function public.mon_role() returns text language sql security definer stable as $q$ select role from public.profiles where id=public.utilisateur_effectif() $q$;
 alter table public.appointments enable row level security;
-grant select on public.appointments to authenticated;
+grant select on public.appointments, public.workspaces to authenticated;
 create policy team on public.appointments for select to authenticated using (workspace_id=public.get_workspace_id());
-insert into public.workspaces values ('${w}'),('${w2}');
+insert into public.workspaces values ('${w}',true),('${w2}',false);
 insert into auth.users values ('${t}'),('${t2}'),('${admin}'),('${advisor}'),('${other}');
 insert into public.profiles values ('${t}','${w}','technician'),('${t2}','${w}','technician'),('${admin}','${w}','admin'),('${advisor}','${w}','advisor'),('${other}','${w2}','admin');
 insert into public.appointments values
@@ -52,6 +52,9 @@ await role(admin);assert.equal(await positions(),1);await assert.rejects(write(a
 await role(t2);assert.equal(await positions(),0);
 await role(advisor);assert.equal(await positions(),0);
 await role(other);assert.equal(await positions(),0);
+await db.exec("reset role; update public.workspaces set est_zone_test = false where id='"+w+"';");
+await role(admin);assert.equal(await positions(),0);
+await db.exec("reset role; update public.workspaces set est_zone_test = true where id='"+w+"';");
 await role(admin,'authenticated',t);assert.equal(await positions(),0);
 await role('','anon');await assert.rejects(positions());
 await role(t);assert.equal((await db.query('delete from public.crm_trip_position where share_id=$1 returning appointment_id',[ident(50)])).rows.length,1);

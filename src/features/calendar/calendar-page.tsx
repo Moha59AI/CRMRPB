@@ -970,7 +970,7 @@ function AppointmentDetailSheet({
 
         <div className="flex-1 space-y-5 overflow-y-auto px-4 py-2">
           {peutOuvrirTrajet && (
-            <Link to={'/calendar/techniciens?rdv=' + encodeURIComponent(appointment.id)}
+            <Link to={'/calendar/techniciens?rdv=' + encodeURIComponent(appointment.id) + '&essai=1'}
               className="block rounded-xl border border-primary/40 p-3 text-sm font-medium text-primary">
               Gérer mon trajet
             </Link>
@@ -1694,7 +1694,7 @@ export function CalendarPage() {
 
       {/* Toolbar */}
       <div className="gutter-x border-b border-border py-3">
-        {import.meta.env.VITE_CRM_TRIP_PILOT === 'true' && ['admin', 'manager'].includes(profile?.role ?? '') && (
+        {profile?.dans_zone_test && ['admin', 'manager'].includes(profile.role) && (
           <Link to="/calendar/techniciens" className="mb-2 inline-flex rounded-lg border px-3 py-2 text-sm font-medium">
             Techniciens
           </Link>
@@ -1929,7 +1929,7 @@ export function CalendarPage() {
         peutSupprimer={!estTechnicien}
         peutNaviguerHorsPlanning={!estTechnicien}
         peutCocherCommande={['admin', 'manager', 'advisor'].includes(profile?.role ?? '')}
-        peutOuvrirTrajet={import.meta.env.VITE_CRM_TRIP_PILOT === 'true' && estTechnicien &&
+        peutOuvrirTrajet={profile?.dans_zone_test === true && (estTechnicien || profile.role === 'admin') &&
           !!user && selectedAppt?.assigned_user_id === user.id && selectedAppt.type === 'intervention' &&
           selectedAppt.at_workshop !== true && ['scheduled','confirmed'].includes(selectedAppt.status)}
         commandeEnCours={commandeMutation.isPending || updateMutation.isPending}

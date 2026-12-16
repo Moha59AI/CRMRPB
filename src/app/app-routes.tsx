@@ -144,9 +144,7 @@ export function AppRoutes() {
           <Route path="/cases" element={charger(<LegacyOnifyCaseRedirect />)} />
           <Route path="/contacts" element={charger(<ContactsPage />)} />
           <Route path="/calendar" element={charger(<CalendarPage />)} />
-          {import.meta.env.VITE_CRM_TRIP_PILOT === 'true' && (
-            <Route path="/calendar/techniciens" element={charger(<TechniciensPilotPage />)} />
-          )}
+          <Route path="/calendar/techniciens" element={charger(<TechniciensPilotPage />)} />
           <Route path="/tasks" element={charger(<FollowUpPage />)} />
           <Route path="/follow-up" element={<Navigate to="/tasks" replace />} />
           <Route path="/workflows" element={charger(<WorkflowsPage />)} />

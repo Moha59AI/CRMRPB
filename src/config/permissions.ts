@@ -82,7 +82,7 @@ export const CHEMINS_CONSEILLER: readonly string[] = [
  * laterale, barre d'onglets -- passent tous par `cheminAutorise`. Une regle
  * recopiee a trois endroits finirait par diverger.
  */
-export const CHEMINS_ZONE_TEST: readonly string[] = ['/atelier'];
+export const CHEMINS_ZONE_TEST: readonly string[] = ['/atelier', '/calendar/techniciens'];
 
 export function estCheminZoneTest(chemin: string): boolean {
   return CHEMINS_ZONE_TEST.some((c) => chemin === c || chemin.startsWith(c + '/'));
@@ -102,7 +102,7 @@ export function cheminAutorise(
 ): boolean {
   if (!role) return false;
   if ((chemin === '/calendar/techniciens' || chemin.startsWith('/calendar/techniciens/')) &&
-      (import.meta.env.VITE_CRM_TRIP_PILOT !== 'true' || !['admin', 'manager', 'technician'].includes(role))) return false;
+      !['admin', 'manager', 'technician'].includes(role)) return false;
   if (!dansZoneTest && estCheminZoneTest(chemin)) return false;
 
   // Le compte technicien est un accès planning, pas un accès CRM allégé.

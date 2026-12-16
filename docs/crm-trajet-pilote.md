@@ -8,7 +8,7 @@
 ## Déploiement d’essai, pas en production par défaut
 
 1. Vérifier en environnement de test, avec un rendez-vous fictif, les profils technicien, responsable, conseiller et espace distinct. Le script SQL dans ce dossier ne déclenche pas la collecte et ne contient aucune inscription au pilote.
-2. Appliquer le SQL en environnement de test, vérifier la planification de la purge, puis activer le build de test avec `VITE_CRM_TRIP_PILOT=true`. Sans cette variable, la route et les boutons sont masqués.
+2. Appliquer le SQL en environnement de test, vérifier la planification de la purge, puis déployer. La route et les droits en base refusent les espaces ordinaires ; seul l’espace de données fictives peut ouvrir ce pilote. L’admin autorisé peut, sur le seul rendez-vous fictif qui lui est assigné, essayer le bouton sans créer de compte technicien ni déplacer le compte de Saïd.
 3. Inscrire un seul rendez-vous de test dans `crm_trip_pilots`, avec son espace, son technicien réel ou fictif et une fenêtre maximale de deux heures. Valider sur le téléphone à l’arrêt : refus de permission, démarrage volontaire, carte bureau, arrière-plan / verrouillage, retour écran, arrêt et arrivée. Tester l’expiration sans réseau. Aucun autre rendez-vous n’est autorisé par le pilote.
 4. Si cet essai fonctionne, convenir de la mise en service réelle avec l’équipe informée. Valider les personnes qui peuvent consulter la carte et la durée de conservation avant toute activation réelle.
 

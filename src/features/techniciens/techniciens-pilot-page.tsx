@@ -110,8 +110,8 @@ export function TechniciensPilotPage(){
  const [tick,setTick]=useState(Date.now());
  const [refresh,setRefresh]=useState(0);
  const role=actorProfile?.role;
- const worker=role==='technician';
- const allow=!impersonation&&!!actorProfile&&['admin','manager','technician'].includes(role??'');
+ const worker=role==='technician'||(role==='admin'&&!!selected&&params.get('essai')==='1');
+ const allow=!impersonation&&actorProfile?.dans_zone_test===true&&['admin','manager','technician'].includes(role??'');
  useEffect(()=>{
   if(!allow||!actorProfile)return;
   let cancelled=false,busy=false;
