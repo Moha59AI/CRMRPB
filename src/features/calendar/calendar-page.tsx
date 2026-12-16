@@ -972,7 +972,7 @@ function AppointmentDetailSheet({
           {peutOuvrirTrajet && (
             <Link to={'/calendar/techniciens?rdv=' + encodeURIComponent(appointment.id) + '&essai=1'}
               className="block rounded-xl border border-primary/40 p-3 text-sm font-medium text-primary">
-              Gérer mon trajet
+              Ouvrir mon intervention
             </Link>
           )}
           {/* Type & status badges */}
@@ -1694,6 +1694,9 @@ export function CalendarPage() {
 
       {/* Toolbar */}
       <div className="gutter-x border-b border-border py-3">
+        {profile?.dans_zone_test && (estTechnicien || profile.role === 'admin') && (
+          <Link to="/calendar/techniciens?essai=1" className="mb-2 mr-2 inline-flex rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">Mes interventions</Link>
+        )}
         {profile?.dans_zone_test && ['admin', 'manager'].includes(profile.role) && (
           <Link to="/calendar/techniciens" className="mb-2 inline-flex rounded-lg border px-3 py-2 text-sm font-medium">
             Techniciens

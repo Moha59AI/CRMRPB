@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { CircleMarker, MapContainer, TileLayer, Tooltip } from 'react-leaflet';
-import { Navigation, MapPin, ShieldCheck } from 'lucide-react';
+import { Camera, Navigation, MapPin, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/features/auth/auth-context';
+import { useQuery } from '@tanstack/react-query';
+import { listPilotPhotos, photoKey, uploadPilotPhoto, type PhotoKind } from './photos-intervention-service';
 import 'leaflet/dist/leaflet.css';
 
 const TILE = 'https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png';
-type Appt = {id:string; assigned_user_id:string|null; start_time:string; end_time:string; status:string; at_workshop:boolean; vehicle_registration:string|null; vehicle_make:string|null; vehicle_model:string|null};
-type State = {appointment_id:string; phase:'en_route'|'arrive'; eta_minutes:number|null; updated_at:string};
+type Appt = {id:string; lead_id:string|null; assigned_user_id:string|null; start_time:string; end_time:string; status:string; at_workshop:boolean; vehicle_registration:string|null; vehicle_make:string|null; vehicle_model:string|null};
+type State = {appointment_id:string; phase:'en_route'|'arrive'|'termine'; eta_minutes:number|null; updated_at:string};
 type Point = {appointment_id:string; latitude:number; longitude:number; expires_at:string; seen_at:string};
 type Window = {appointment_id:string; opens_at:string; closes_at:string};
 const time = (d: string) => new Date(d).toLocaleTimeString('fr-FR',{timeZone:'Europe/Paris',hour:'2-digit',minute:'2-digit'});
@@ -16,11 +18,16 @@ const date = (d: Date) => new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Pari
 const today = () => date(new Date());
 const vehicle = (a:Appt) => [a.vehicle_make,a.vehicle_model].filter(Boolean).join(' ') || 'Véhicule non renseigné';
 
-function Controls({id,phase,onChange}: {id:string;phase?:State['phase'];onChange:()=>void}){
+function Controls({id,leadId,actorId,workspaceId,phase,onChange}: {
+ id:string;leadId:string|null;actorId:string;workspaceId:string;phase?:State['phase'];onChange:()=>void
+}){
+ const photos=useQuery({queryKey:photoKey(id),queryFn:()=>listPilotPhotos([id]),enabled:!!leadId});
+ const avant=photos.data?.filter(photo=>photo.kind==='avant').length ?? 0;
+ const apres=photos.data?.filter(photo=>photo.kind==='apres').length ?? 0;
  const [msg,setMsg]=useState('');
  const [sending,setSending]=useState(false);
  const [gps,setGps]=useState(false);
- const [eta,setEta]=useState('');
+ const input=useRef<HTMLInputElement>(null);
  const active=useRef<{token:string; inserted:boolean; stopped:boolean; busy:boolean; interval?:number}|null>(null);
  async function remove(token:string) {
    await supabase.from('crm_trip_position').delete().eq('appointment_id',id).eq('share_id',token);
@@ -39,24 +46,27 @@ function Controls({id,phase,onChange}: {id:string;phase?:State['phase'];onChange
  // cleanup always uses the appointment associated with this mounted control
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[id]);
- async function setPhase(next:State['phase']){
-   if(next==='arrive'&&active.current)stop(true);
-   setSending(true);
-   const v=Number(eta);
-   const row={phase:next,eta_minutes:next==='en_route'&&Number.isInteger(v)&&v>=1&&v<=180?v:null};
-   const query=phase
-     ? supabase.from('crm_trip_state').update(row).eq('appointment_id',id)
+ async function setPhase(next:State['phase'],previous=phase) {
+   const row={phase:next,eta_minutes:null};
+   const query=previous
+     ? supabase.from('crm_trip_state').update(row).eq('appointment_id',id).eq('phase',previous)
      : supabase.from('crm_trip_state').insert({...row,appointment_id:id});
    const {error,data}=await query.select('phase').maybeSingle();
-   setSending(false);
-   if(error||data?.phase!==next){setMsg('Statut non enregistré. Vérifie que le créneau du pilote est ouvert.');return;}
-   setMsg(next==='arrive'?'Arrivée signalée. La position n’est plus visible.':'Statut En route enregistré.');
    onChange();
+   if(error||data?.phase!==next)throw Error('Étape non enregistrée. Réessaie ou vérifie le créneau du pilote.');
+ }
+ async function depart(){
+   setSending(true);
+   try {
+    await setPhase('en_route');
+    start();
+   } catch (e) {setMsg((e as Error).message);}
+   finally {setSending(false);}
  }
  function start(){
-   if(active.current||phase!=='en_route')return;
+   if(active.current)return;
    if(!window.isSecureContext||!navigator.geolocation||document.visibilityState!=='visible'){
-    setMsg('Position indisponible sur cet écran. Le statut et l’ETA manuelle restent possibles.');return;
+    setMsg('En route enregistré, sans position GPS.');return;
    }
    const s={token:crypto.randomUUID(),inserted:false,stopped:false,busy:false,interval:undefined as number|undefined};
    active.current=s;setMsg('Demande de position…');
@@ -67,7 +77,7 @@ function Controls({id,phase,onChange}: {id:string;phase?:State['phase'];onChange
     navigator.geolocation.getCurrentPosition(async (p)=>{
      if(s.stopped||document.visibilityState!=='visible'){s.busy=false;return;}
      if(!Number.isFinite(p.coords.accuracy)||p.coords.accuracy>500){
-       s.busy=false;fail('Position trop imprécise. Le statut et l’ETA manuelle restent possibles.');return;
+       s.busy=false;fail('En route enregistré. Position GPS trop imprécise.');return;
      }
      const row={latitude:Number(p.coords.latitude.toFixed(4)),longitude:Number(p.coords.longitude.toFixed(4))};
      const q=s.inserted
@@ -75,25 +85,56 @@ function Controls({id,phase,onChange}: {id:string;phase?:State['phase'];onChange
        : await supabase.from('crm_trip_position').insert({...row,appointment_id:id,share_id:s.token}).select('share_id').maybeSingle();
      s.busy=false;
      if(s.stopped){void remove(s.token);return;}
-     if(q.error||!q.data){fail('Partage non confirmé. Essaie à l’arrêt ou garde l’ETA manuelle.');return;}
+     if(q.error||!q.data){fail('En route enregistré. Position GPS non confirmée.');return;}
      s.inserted=true;setGps(true);setMsg('Position partagée pendant ce trajet. Garde le CRM au premier plan.');
-    },()=>{s.busy=false;fail('Accès à la position refusé ou indisponible. Tu peux indiquer l’ETA manuellement.');},
+    },()=>{s.busy=false;fail('En route enregistré. Position GPS non partagée.');},
     {enableHighAccuracy:false,timeout:9000,maximumAge:0});
    }
    ping(); s.interval=window.setInterval(ping,14000);
  }
- if(phase==='arrive')return <p className="text-sm text-muted-foreground">Arrivée signalée. Aucun partage actif.</p>;
- return <div className="mt-3 space-y-3">
-  <div className="flex flex-wrap items-center gap-2">
-   <label className="text-sm">Arrivée estimée (min) <input aria-label="Arrivée estimée en minutes" type="number" min={1} max={180} value={eta} onChange={e=>setEta(e.target.value)} className="ml-1 w-20 rounded border bg-background p-2"/></label>
-   <button type="button" className="rounded border px-3 py-2 text-sm" disabled={sending} onClick={()=>void setPhase('en_route')}>{phase==='en_route'?'Actualiser l’ETA':'En route sans GPS'}</button>
-  </div>
-  {phase==='en_route'&&<div className="flex flex-wrap gap-2">
-   <button type="button" className="rounded bg-primary px-3 py-2 text-sm text-primary-foreground" onClick={()=>active.current?stop(true):start()}>{gps||active.current?'Arrêter le partage':'Partager ma position'}</button>
-   <button type="button" className="rounded border px-3 py-2 text-sm" disabled={sending} onClick={()=>void setPhase('arrive')}>Je suis arrivé</button>
-  </div>}
+ async function ajouter(file:File,kind:PhotoKind){
+  if(!leadId || sending)return;
+  stop(false);setGps(false);setSending(true);setMsg('');
+  try {
+   await uploadPilotPhoto({workspaceId,appointmentId:id,actorId,kind,file});
+   await photos.refetch();
+   if(kind==='avant'&&phase==='en_route'){
+    try {await setPhase('arrive');} catch {
+     setMsg('Photo ajoutée à la fiche. L’étape est à confirmer avec « Terminé ».');return;
+    }
+   }
+   setMsg('Photo ajoutée à la fiche client.');
+  } catch(e){setMsg((e as Error).message);}
+  finally{setSending(false);}
+ }
+ async function terminer(){
+  setSending(true);stop(false);setGps(false);
+  try{
+   if(phase==='en_route')await setPhase('arrive','en_route');
+   await setPhase('termine','arrive');
+   setMsg('Pose terminée. Prends maintenant les photos après.');
+  }catch(e){setMsg((e as Error).message);}
+  finally{setSending(false);}
+ }
+ const kind:PhotoKind=phase==='termine'?'apres':'avant';
+ const action='min-h-12 w-full rounded-xl bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-60';
+ return <div className="mt-4 space-y-3">
+  {!leadId ? <p className="text-sm">Ce rendez-vous n’est pas relié à une fiche client. Aucune photo ne peut être envoyée.</p>
+   :!phase ? <>
+    <button type="button" className={action} disabled={sending} onClick={()=>void depart()}>En route</button>
+    <p className="text-xs text-muted-foreground">À l’arrêt uniquement. En route essaie aussi de partager ta position pendant le trajet. Tu peux refuser la localisation ou l’arrêter sans changer le statut. Le CRM doit rester au premier plan.</p>
+   </>:<>
+    <input ref={input} hidden type="file" accept="image/*" capture="environment" disabled={sending}
+     onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)void ajouter(file,kind);}}/>
+    <button type="button" className={phase==='termine'||!avant?action:'min-h-12 w-full rounded-xl border px-4 py-2'} disabled={sending}
+     onClick={()=>input.current?.click()}><Camera className="mr-2 inline size-5"/>{(kind==='avant'?avant:apres)?'Ajouter une photo':'Prendre les photos'} {kind==='avant'?'avant':'après'}</button>
+    {(avant>0||apres>0)&&<p className="text-sm text-muted-foreground">{avant} avant · {apres} après dans la fiche</p>}
+    {phase!=='termine'&&avant>0&&<button type="button" className={action} disabled={sending} onClick={()=>void terminer()}>Terminé</button>}
+    {phase==='en_route'&&!avant&&<button type="button" className="min-h-11 text-sm underline" disabled={sending} onClick={()=>active.current?stop(true):start()}>{gps||active.current?'Arrêter le partage':'Reprendre le partage GPS'}</button>}
+   </>}
+  {photos.isError&&<button type="button" className="text-sm underline" onClick={()=>void photos.refetch()}>Recharger les photos de la fiche</button>}
+  {sending&&<p role="status" className="text-sm">Enregistrement…</p>}
   {msg&&<p role="status" className="text-sm">{msg}</p>}
-  <p className="text-xs text-muted-foreground">À utiliser à l’arrêt. Position visible par les responsables habilités. Le GPS s’arrête si tu quittes cet écran et n’est pas garanti téléphone verrouillé.</p>
  </div>;
 }
 
@@ -110,7 +151,7 @@ export function TechniciensPilotPage(){
  const [tick,setTick]=useState(Date.now());
  const [refresh,setRefresh]=useState(0);
  const role=actorProfile?.role;
- const worker=role==='technician'||(role==='admin'&&!!selected&&params.get('essai')==='1');
+ const worker=role==='technician'||(role==='admin'&&params.get('essai')==='1');
  const allow=!impersonation&&actorProfile?.dans_zone_test===true&&['admin','manager','technician'].includes(role??'');
  useEffect(()=>{
   if(!allow||!actorProfile)return;
@@ -118,7 +159,7 @@ export function TechniciensPilotPage(){
   async function load(){
    if(busy)return;busy=true;
    try {
-    let q=supabase.from('appointments').select('id,assigned_user_id,start_time,end_time,status,at_workshop,vehicle_registration,vehicle_make,vehicle_model').eq('type','intervention').eq('workspace_id',actorProfile!.workspace_id).gte('start_time',new Date(Date.now()-129600000).toISOString()).lt('start_time',new Date(Date.now()+129600000).toISOString()).order('start_time').limit(300);
+    let q=supabase.from('appointments').select('id,lead_id,assigned_user_id,start_time,end_time,status,at_workshop,vehicle_registration,vehicle_make,vehicle_model').eq('type','intervention').eq('workspace_id',actorProfile!.workspace_id).gte('start_time',new Date(Date.now()-129600000).toISOString()).lt('start_time',new Date(Date.now()+129600000).toISOString()).order('start_time').limit(300);
     if(worker)q=q.eq('assigned_user_id',actorProfile!.id);
     const a=await q;if(a.error)throw a.error;
     const items=(a.data??[] as Appt[]).filter(x=>date(new Date(x.start_time))===today()&&!['cancelled','no_show'].includes(x.status));
@@ -145,10 +186,11 @@ export function TechniciensPilotPage(){
  },[allow,actorProfile,worker,refresh]);
  if(!allow)return <p className="p-6">Cette vue est réservée aux techniciens et responsables, sans délégation.</p>;
  const visible=marks.filter(p=>Date.parse(p.expires_at)>tick);
- const shown=worker&&selected?jobs.filter(x=>x.id===selected):jobs;
+ const eligible=worker?jobs.filter(x=>!x.at_workshop&&pilots.some(p=>p.appointment_id===x.id)):jobs;
+ const shown=worker&&selected?eligible.filter(x=>x.id===selected):eligible;
  return <main className="min-h-0 flex-1 overflow-y-auto p-4 md:p-8">
   <Link to="/calendar" className="mb-3 inline-block text-sm underline">Retour au planning</Link>
-  <h1 className="text-3xl font-semibold">{worker?'Mon trajet professionnel':'Techniciens'}</h1>
+  <h1 className="text-3xl font-semibold">{worker?'Mes interventions':'Techniciens'}</h1>
   <p className="my-2 text-sm text-muted-foreground">Pilote CRM. Rendez-vous du planning existant, sans écriture dans Onify.</p>
   {fault&&<p role="alert" className="my-4 rounded border p-3">{fault}</p>}
   {!fault&&!shown.length&&<p className="my-4 text-sm">Aucune intervention à afficher pour cette vue.</p>}
@@ -162,9 +204,10 @@ export function TechniciensPilotPage(){
      return <article key={job.id} className="rounded-xl border bg-card p-4">
       {!worker&&<p className="text-sm text-muted-foreground">{names[job.assigned_user_id??'']||'Technicien non renseigné'} · {job.at_workshop?'Atelier':'Déplacement'}</p>}
       <div className="flex flex-wrap items-center gap-2"><strong>{vehicle(job)}</strong>{job.vehicle_registration&&<span className="rounded border px-2 text-xs">{job.vehicle_registration}</span>}</div>
-      <p className="text-sm">{time(job.start_time)}–{time(job.end_time)} · {job.status==='completed'?'Terminé':status?.phase==='arrive'?'Arrivé':onRoad?'En route':status?.phase==='en_route'?'Trajet à confirmer':job.at_workshop?'Prévu en atelier':'Planifié'}</p>
+      <p className="text-sm">{time(job.start_time)}–{time(job.end_time)} · {job.status==='completed'||status?.phase==='termine'?'Terminé':status?.phase==='arrive'?'En intervention':onRoad?'En route':status?.phase==='en_route'?'Trajet à confirmer':job.at_workshop?'Prévu en atelier':'Planifié'}</p>
       {onRoad&&<p className="mt-2 text-sm"><Navigation className="mr-1 inline size-4"/>{!worker&&(share?'Position partagée':'Sans position récente')}{status.eta_minutes!==null&&' · '+status.eta_minutes+' min à '+time(status.updated_at)+' (saisi par le technicien)'}</p>}
-      {worker&&opened&&!job.at_workshop&&['scheduled','confirmed'].includes(job.status)?<Controls key={job.id} id={job.id} phase={status?.phase} onChange={()=>setRefresh(x=>x+1)}/>:worker&&<p className="mt-2 text-xs text-muted-foreground">Partage non ouvert pour ce rendez-vous.</p>}
+      {!worker&&pilot&&job.lead_id&&<Link className="mt-2 inline-block text-sm underline" to={'/interventions/'+job.lead_id+'?tab=documents'}>Voir les photos dans la fiche</Link>}
+      {worker&&opened&&!job.at_workshop&&['scheduled','confirmed'].includes(job.status)?<Controls key={job.id} id={job.id} leadId={job.lead_id} actorId={actorProfile!.id} workspaceId={actorProfile!.workspace_id} phase={status?.phase} onChange={()=>setRefresh(x=>x+1)}/>:worker&&<p className="mt-2 text-xs text-muted-foreground">Partage non ouvert pour ce rendez-vous.</p>}
      </article>;
    })}</div>
    {!worker&&<section className="overflow-hidden rounded-xl border">
