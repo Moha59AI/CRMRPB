@@ -146,3 +146,20 @@ test('le journal SMS des relances renseigne le workspace requis par RLS', async 
     'la journalisation ne doit pas contourner le service qui ajoute workspace_id',
   );
 });
+
+test('les étapes sont visibles et modifiables depuis la fiche, sans changer le Kanban', async () => {
+  const dossier = await read('src/features/dossier/dossier-modal.tsx');
+  const pipeline = await read('src/features/leads/lead-pipeline.tsx');
+  const service = await read('src/services/leads-service.ts');
+
+  assert.doesNotMatch(dossier, /<details[\s\S]*?Étapes du dossier/);
+  assert.match(dossier, /<LeadPipeline[\s\S]*?statut=\{lead.status\}[\s\S]*?\{ status: statut \}[\s\S]*?desactive=\{majLead.isPending\}/);
+  assert.match(dossier, /await queryClient.invalidateQueries\(\{ queryKey: \['lead', leadId\]/);
+  assert.match(pipeline, /aria-label="Étapes du dossier"/);
+  assert.match(pipeline, /className="flex flex-wrap/);
+  assert.doesNotMatch(pipeline, /etape\.automated/);
+  assert.match(pipeline, /if \(desactive \|\| etape.key === etapeCourante.key\) return;/);
+  assert.match(pipeline, /ne crée pas de facture et ne marque aucun paiement/);
+  assert.match(service, /requete.select\('status'\).maybeSingle\(\)/);
+  assert.match(service, /if \(!data\) return \{ error:/);
+});

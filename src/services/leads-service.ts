@@ -106,8 +106,19 @@ export async function changerStatutLeadsSelectionnes(
 }
 
 export async function updateLead(id: string, updates: Partial<Lead>): Promise<{ error: string | null }> {
-  const { error } = await supabase.from('leads').update(updates).eq('id', id);
-  return { error: error?.message ?? null };
+  const requete = supabase.from('leads').update(updates).eq('id', id);
+  if (!updates.status) {
+    const { error } = await requete;
+    return { error: error?.message ?? null };
+  }
+
+  const { data, error } = await requete.select('status').maybeSingle();
+  if (error) return { error: error.message };
+  if (!data) return { error: 'Cette fiche n’a pas pu être modifiée. Actualisez la page et vérifiez vos droits.' };
+  if (data.status !== updates.status) {
+    return { error: 'Cette étape n’a pas été appliquée. Actualisez la fiche avant de réessayer.' };
+  }
+  return { error: null };
 }
 
 export async function createLead(lead: Partial<Lead>): Promise<{ error: string | null; lead: Lead | null }> {
