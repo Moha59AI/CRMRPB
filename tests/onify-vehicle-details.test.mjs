@@ -238,6 +238,8 @@ const { LeadOverviewSummary } = charger(summaryJs, {
   '@/features/leads/lead-shared': { LIBELLE_VITRAGE: { windshield: 'Pare-brise' } },
   '@/features/leads/lead-address-fields': { LeadAddressFields: () => createElement('div', null, 'Adresse du client') },
   '@/features/leads/champ-assureur': { ChampAssureur: () => createElement('div', null, 'Assureur du client') },
+  '@/features/offres/offre-dossier': { OffreDossier: () => null },
+  '@/features/offres/offres-service': { useCatalogueOffres: () => ({ isSuccess: false }) },
   './gift-guide-dialog': { GiftGuideDialog: () => null },
   './onify-vehicle-details': { OnifyVehicleDetails },
 });

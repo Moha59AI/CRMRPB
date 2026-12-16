@@ -1,0 +1,15 @@
+# Plafond de l’offre sur la fiche véhicule
+
+- **Fiche → Véhicule et vitrage → Offre commerciale** : sélectionner le modèle du barème renseigne marque et modèle dans le brouillon. Une correspondance exacte des champs existants est également reconnue. Pas d’appariement approximatif (C3 et C3 Aircross restent distincts).
+- Sans facture Onify rattachée à l’affaire, le repère historique est indicatif, jamais présenté comme encaissé sur ce dossier. Dès qu’une facture active existe, on n’utilise plus le repère d’encaissement à sa place. Plusieurs factures, un dépassement du TTC, un paiement partiel ou une synchronisation incomplète ne donnent pas de plafond définitif.
+- Pour une facture soldée, le palier dépend du TTC **encaissé selon Onify**. La marge de sécurité utilise l’encaissement ramené en HT au taux de la facture, moins l’achat HT et le reste minimum. Le montant est arrondi vers le bas sans passer sous l’offre minimale : s’il n’y a pas assez de marge, afficher « À valider ». Ce calcul n’est ni une attestation bancaire ni une marge après pose, publicité et charges.
+- Le coût de référence reste indicatif. Un coût d’achat exact peut être renseigné pour la simulation sans modifier la facture, le devis, le texte de l’offre ou le statut du dossier. Les options de la page publique sont affichées à titre de rappel, sans éligibilité automatique ni contact client.
+- **Réglages → Offres commerciales** : seul le compte administrateur de l’espace peut écrire. Il peut modifier les seuils, plafonds, offre minimale, reste minimum et pas, ainsi que l’encaissement de référence, l’achat et un plafond plus bas par modèle. Pas de modification de l’offre déjà saisie. Les règles sont rechargées après modification.
+
+## Import et activation
+
+Appliquer la migration `20261216105000_bareme_offres_encaissees.sql`, puis charger séparément le catalogue dans l’espace voulu. Garder les montants privés hors du dépôt. Le format d’import utilise les colonnes de `modeles_offres` sans `workspace_id`, ajouté explicitement côté opérateur. Ne pas recopier le catalogue réel dans la Zone de test : utiliser des fiches et montants fictifs. L’activation consiste à créer une ligne dans `baremes_offres` pour l’espace. Ne pas réinitialiser une configuration déjà modifiée lors d’un réimport.
+
+Pour une famille de véhicules, préparer le catalogue en prenant le plus bas des encaissements soldés vérifiés comme source de référence, et le plus haut des coûts d’achat observés comme repère prudent. Ne pas substituer des paiements partiels ou des prix non documentés. L’absence de prix ou d’encaissement est enregistrée en NULL. Un repère de famille n’est pas un prix garanti pour chaque génération ou option. Le catalogue est un instantané importé : modifier ses valeurs dans les réglages, pas dans le fichier d’origine.
+
+Validation avant déploiement : test de rôles et d’isolation, sélection sur la fiche téléphone et ordinateur, changement de palier et de plafond par véhicule, règlement partiel et prix manquant. Ne pas déclencher le déploiement IONOS en fusionnant sans accord de validation.

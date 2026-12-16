@@ -1,0 +1,54 @@
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/features/auth/auth-context';
+import { supabase } from '@/lib/supabase';
+import { baremeValide, type BaremeOffres, type FactureOffre, type ModeleOffre } from './bareme';
+
+const REGLES = 'reste_min_ht,offre_min,seuil_intermediaire_ttc,plafond_intermediaire,seuil_superieur_ttc,plafond_superieur,pas';
+const MODELES = 'marque,modele,options_vitrage,reference_encaissee_ttc,reference_achat_ht,plafond';
+export const rolesOffres = ['admin', 'manager', 'advisor'];
+
+export function useCatalogueOffres(espace?: string) {
+  const { profile } = useAuth();
+  const autorise = Boolean(espace && profile?.workspace_id === espace && rolesOffres.includes(profile.role));
+  return useQuery({
+    queryKey: ['catalogue-offres', espace, profile?.id, profile?.role],
+    enabled: autorise,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const [regles, modeles] = await Promise.all([
+        supabase.from('baremes_offres').select(REGLES).eq('workspace_id', espace!).maybeSingle(),
+        supabase.from('modeles_offres').select(MODELES).eq('workspace_id', espace!).order('marque').order('modele'),
+      ]);
+      if (regles.error || modeles.error) throw new Error('Impossible de charger le barème.');
+      const bareme = regles.data as BaremeOffres | null;
+      if (bareme && !baremeValide(bareme)) throw new Error('Le barème est incohérent.');
+      return { bareme, modeles: (modeles.data ?? []) as ModeleOffre[] };
+    },
+  });
+}
+
+export function useFacturesOffres(espace: string, affaire: string, active: boolean) {
+  const { profile } = useAuth();
+  return useQuery({
+    queryKey: ['offres-encaissement', espace, affaire, profile?.id, profile?.role],
+    enabled: Boolean(active && affaire && profile?.workspace_id === espace && rolesOffres.includes(profile.role)),
+    queryFn: async () => {
+      const { data, error } = await supabase.from('invoices')
+        .select('status,amount_paid,amount_ttc,remaining_amount,payment_data_complete,credit_data_complete,tva_rate')
+        .eq('workspace_id', espace).eq('affaire_id', affaire).eq('source_system', 'onify')
+        .not('status', 'in', '(draft,cancelled)').limit(2);
+      if (error) throw new Error('Encaissement indisponible.');
+      return (data ?? []) as FactureOffre[];
+    },
+  });
+}
+
+export async function sauverBareme(espace: string, bareme: BaremeOffres) {
+  const { error } = await supabase.from('baremes_offres').upsert({ workspace_id: espace, ...bareme });
+  if (error) throw new Error('Impossible d’enregistrer le barème. Vérifie ton accès administrateur.');
+}
+
+export async function sauverModeleOffre(espace: string, modele: ModeleOffre) {
+  const { error } = await supabase.from('modeles_offres').upsert({ workspace_id: espace, ...modele });
+  if (error) throw new Error('Impossible d’enregistrer le véhicule. Vérifie ton accès administrateur.');
+}

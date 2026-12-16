@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils';
 import { settingsNavSections } from '@/config/navigation';
 import { cheminAutorise } from '@/config/permissions';
 import { useAuth } from '@/features/auth/auth-context';
+import { useCatalogueOffres } from '@/features/offres/offres-service';
 
 /**
  * Navigation des réglages, groupée par nature.
@@ -22,11 +23,13 @@ import { useAuth } from '@/features/auth/auth-context';
  */
 export function SettingsLayout() {
   const { profile } = useAuth();
+  const catalogueOffres = useCatalogueOffres(profile?.role === 'admin' && !profile.dans_zone_test ? profile.workspace_id : undefined);
 
   const sections = settingsNavSections
     .map((s) => ({
       ...s,
-      items: s.items.filter((i) => cheminAutorise(i.path, profile?.role ?? null)),
+      items: s.items.filter((i) => cheminAutorise(i.path, profile?.role ?? null)
+        && (i.path !== '/settings/offres' || profile?.dans_zone_test || Boolean(catalogueOffres.data?.bareme))),
     }))
     .filter((s) => s.items.length > 0);
 
