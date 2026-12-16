@@ -22,15 +22,9 @@ export interface ModeleOffre {
   plafond: number | null;
 }
 
-export interface FactureOffre {
-  status: string;
-  amount_paid: number | null;
-  amount_ttc: number | null;
-  remaining_amount: number | null;
-  payment_data_complete: boolean | null;
-  credit_data_complete: boolean | null;
-  tva_rate: number | null;
-}
+export type EncaissementOffre =
+  | { statut: 'absent' | 'en_attente' | 'a_verifier' }
+  | { statut: 'solde'; ttc: number; tva: number };
 
 export const afficherEuros = (valeur: number) => new Intl.NumberFormat('fr-FR', {
   style: 'currency', currency: 'EUR', minimumFractionDigits: 0, maximumFractionDigits: 2,
@@ -69,22 +63,14 @@ export function trouverModele(catalogue: ModeleOffre[], marque: string, modele: 
   return exacts.length === 1 ? exacts[0] : null;
 }
 
-export function lireEncaissement(factures: FactureOffre[]) {
-  // Pas d'addition de factures potentiellement doublonnées ni de rapprochement par nom.
-  const actives = factures.filter(f => f.status !== 'cancelled' && f.status !== 'draft');
-  if (actives.length === 0) return { statut: 'absent' } as const;
-  if (actives.length !== 1) return { statut: 'a_verifier' } as const;
-  const f = actives[0];
-  if (f.payment_data_complete !== true || f.credit_data_complete !== true
-    || f.amount_paid === null || !Number.isFinite(f.amount_paid)
-    || f.amount_ttc === null || !Number.isFinite(f.amount_ttc)
-    || f.remaining_amount === null || !Number.isFinite(f.remaining_amount)
-    || f.tva_rate === null || !Number.isFinite(f.tva_rate) || f.tva_rate < 0 || f.tva_rate > 100
-    || f.amount_paid > f.amount_ttc + 0.001 || f.amount_paid < 0 || f.remaining_amount < -0.001) {
-    return { statut: 'a_verifier' } as const;
+export function lireEncaissement(value: unknown): EncaissementOffre {
+  const lu = value as { statut?: unknown; ttc?: unknown; tva?: unknown } | null;
+  if (lu?.statut === 'solde' && typeof lu.ttc === 'number' && Number.isFinite(lu.ttc) && lu.ttc > 0
+    && typeof lu.tva === 'number' && Number.isFinite(lu.tva) && lu.tva >= 0 && lu.tva <= 100) {
+    return { statut: 'solde', ttc: lu.ttc, tva: lu.tva };
   }
-  if (f.status !== 'paid' || f.amount_paid <= 0 || f.remaining_amount > 0.01) return { statut: 'en_attente' } as const;
-  return { statut: 'solde', ttc: f.amount_paid, tva: f.tva_rate } as const;
+  if (lu?.statut === 'absent' || lu?.statut === 'en_attente') return { statut: lu.statut };
+  return { statut: 'a_verifier' };
 }
 
 export function calculerOffreMax(

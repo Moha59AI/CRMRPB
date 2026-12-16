@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/features/auth/auth-context';
 import { supabase } from '@/lib/supabase';
-import { baremeValide, type BaremeOffres, type FactureOffre, type ModeleOffre } from './bareme';
+import { baremeValide, lireEncaissement, type BaremeOffres, type ModeleOffre } from './bareme';
 
 const REGLES = 'reste_min_ht,offre_min,seuil_intermediaire_ttc,plafond_intermediaire,seuil_superieur_ttc,plafond_superieur,pas';
 const MODELES = 'marque,modele,options_vitrage,reference_encaissee_ttc,reference_achat_ht,plafond';
@@ -27,18 +27,15 @@ export function useCatalogueOffres(espace?: string) {
   });
 }
 
-export function useFacturesOffres(espace: string, affaire: string, active: boolean) {
+export function useEncaissementOffre(espace: string, leadId: string, active: boolean) {
   const { profile } = useAuth();
   return useQuery({
-    queryKey: ['offres-encaissement', espace, affaire, profile?.id, profile?.role],
-    enabled: Boolean(active && affaire && profile?.workspace_id === espace && rolesOffres.includes(profile.role)),
+    queryKey: ['offres-encaissement-dossier', espace, leadId, profile?.id, profile?.role],
+    enabled: Boolean(active && leadId && profile?.workspace_id === espace && rolesOffres.includes(profile.role)),
     queryFn: async () => {
-      const { data, error } = await supabase.from('invoices')
-        .select('status,amount_paid,amount_ttc,remaining_amount,payment_data_complete,credit_data_complete,tva_rate')
-        .eq('workspace_id', espace).eq('affaire_id', affaire).eq('source_system', 'onify')
-        .not('status', 'in', '(draft,cancelled)').limit(2);
+      const { data, error } = await supabase.rpc('encaissement_offre_dossier', { p_lead_id: leadId }).single();
       if (error) throw new Error('Encaissement indisponible.');
-      return (data ?? []) as FactureOffre[];
+      return lireEncaissement(data);
     },
   });
 }
