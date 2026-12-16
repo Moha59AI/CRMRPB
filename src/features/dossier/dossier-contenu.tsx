@@ -1,6 +1,6 @@
 import { useAuth } from '@/features/auth/auth-context';
 import { PhotosInterventionFiche } from '@/features/techniciens/photos-intervention';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Phone, MessageSquare, Mail, FileText, StickyNote, CalendarClock,
@@ -74,6 +74,7 @@ export function DossierContenu({
   const { actorProfile, impersonation } = useAuth();
   const [nouvelleNote, setNouvelleNote] = useState('');
   const [saisieNoteOuverte, setSaisieNoteOuverte] = useState(false);
+  const defilementNotes = useRef<HTMLDivElement>(null);
   const [bonCadeauOuvert, setBonCadeauOuvert] = useState(false);
 
   const { data: onifyCase } = useQuery({
@@ -122,6 +123,7 @@ export function DossierContenu({
     onSuccess: () => {
       setNouvelleNote('');
       setSaisieNoteOuverte(false);
+      defilementNotes.current?.scrollTo({ top: 0 });
       queryClient.invalidateQueries({ queryKey: ['lead-notes', lead.id] });
       toast.success('Note ajoutée');
     },
@@ -225,11 +227,14 @@ export function DossierContenu({
         {doublon && doublon.type !== 'aucun' && <BandeauDoublon analyse={doublon} />}
         <section aria-label="Notes du dossier" className="min-w-0 rounded-xl border border-primary/25 bg-card p-3 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <StickyNote aria-hidden className="h-4 w-4 text-primary" />
-              Notes du dossier
-            </h2>
-            <Button type="button" size="sm" variant="outline" className="rounded-full"
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
+                <StickyNote aria-hidden className="h-4 w-4 text-primary" />
+                Notes du dossier
+              </h2>
+              <p className="mt-1 text-xs text-muted-foreground">Les plus récentes en premier</p>
+            </div>
+            <Button type="button" size="sm" className="rounded-full"
               aria-expanded={saisieNoteOuverte}
               onClick={() => setSaisieNoteOuverte(!saisieNoteOuverte)}
               disabled={ajouterNote.isPending}>
@@ -267,18 +272,17 @@ export function DossierContenu({
               </div>
             ) : notes && notes.length > 0 ? (
               <>
-                <ul className={cn("mt-3 grid gap-2", notes.length > 1 && "lg:grid-cols-2")}>
-                  {notes.slice(0, 2).map((note) => <NoteLisible key={note.id} note={note} profiles={profiles} />)}
-                </ul>
-                {notes.length > 2 && (
-                  <details className="mt-2">
-                    <summary className="cursor-pointer rounded py-1 text-sm font-medium text-primary">
-                      Voir les autres notes ({notes.length - 2})
-                    </summary>
-                    <ul className={cn("mt-2 grid gap-2", notes.length > 3 && "lg:grid-cols-2")}>
-                      {notes.slice(2).map((note) => <NoteLisible key={note.id} note={note} profiles={profiles} />)}
-                    </ul>
-                  </details>
+                <div ref={defilementNotes} role="region" aria-label="Liste des notes du dossier"
+                  tabIndex={0}
+                  className="mt-3 max-h-56 overflow-y-auto rounded-lg pr-1 scrollbar-thin focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:max-h-64">
+                  <ul className="divide-y divide-border">
+                    {notes.map((note, index) => (
+                      <NoteLisible key={note.id} note={note} profiles={profiles} recente={index === 0} />
+                    ))}
+                  </ul>
+                </div>
+                {notes.length > 3 && (
+                  <p className="mt-2 text-xs text-muted-foreground">Défiler dans la liste pour lire les notes précédentes.</p>
                 )}
               </>
             ) : <p className="mt-2 text-sm text-muted-foreground">Aucune note sur ce dossier.</p>}
@@ -435,15 +439,20 @@ function ProchaineAction({ lead, onVoirDocuments }: { lead: Lead; onVoirDocument
   );
 }
 
-function NoteLisible({ note, profiles }: { note: Note; profiles: Profile[] }) {
+function NoteLisible({ note, profiles, recente }: { note: Note; profiles: Profile[]; recente: boolean }) {
   const auteur = profiles.find((profil) => profil.id === note.user_id);
   return (
-    <li className="min-w-0 rounded-lg bg-muted/50 px-3 py-2">
-      <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">{note.content}</p>
-      <p className="mt-1 text-xs text-muted-foreground">
-        {auteur ? `${profileName(auteur)} · ` : ''}
-        <time dateTime={note.created_at}>{formatDateTime(note.created_at)}</time>
-      </p>
+    <li className={cn('flex min-w-0 items-start gap-2.5 px-3 py-2.5', recente && 'bg-primary/5')}>
+      <span aria-hidden className={cn('mt-2 h-2 w-2 shrink-0 rounded-full', recente ? 'bg-primary' : 'bg-muted-foreground/50')} />
+      <div className="min-w-0 flex-1 sm:flex sm:items-start sm:justify-between sm:gap-4">
+        <div className="min-w-0">
+          <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">{note.content}</p>
+          {auteur && <p className="mt-1 text-xs text-muted-foreground">{profileName(auteur)}</p>}
+        </div>
+        <time dateTime={note.created_at} className="mt-1 block shrink-0 text-xs tabular text-muted-foreground">
+          {formatDateTime(note.created_at)}
+        </time>
+      </div>
     </li>
   );
 }
