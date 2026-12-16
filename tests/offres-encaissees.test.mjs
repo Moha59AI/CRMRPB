@@ -20,12 +20,12 @@ test('minoration : applique le palier du montant réglé, jamais celui de la fac
   assert.equal(offre(r, base.amount_ttc, 115, lu.tva, null).montant, 210);
 });
 
-test('franchit les paliers au centime et arrondit vers le bas sans entamer le reste', () => {
+test('franchit les paliers au centime et applique le minimum si le reste est insuffisant', () => {
   for (const [ttc, max] of [[849.99, 150], [850, 190], [949.99, 190], [950, 210]]) {
     assert.equal(offre(r, ttc, 50, 20, null).montant, max);
   }
   assert.equal(offre(r, 950, 268.33, 20, null).montant, 190);
-  assert.equal(offre(r, 950, 316.68, 20, null).statut, 'a_valider');
+  assert.deepEqual(offre(r, 950, 316.68, 20, null), { statut: 'calcule', montant: r.offre_min, margeInsuffisante: true });
   assert.equal(offre(r, 950, 50, 20, 187).montant, 180);
   assert.equal(offre(r, 950, 50, 20, 280).montant, 210);
   assert.equal(offre(r, 1000, null, 20, null).statut, 'incomplet');
@@ -42,7 +42,7 @@ test('aucune réponse, ou une réponse invalide, ne se confond avec une absence 
 test('le calcul suit une modification d’administration et une TVA connue différente', () => {
   assert.equal(offre({ ...r, plafond_superieur: 230 }, 1100, 80, 20, null).montant, 230);
   assert.equal(offre(r, 600, 100, 0, null).montant, 150);
-  assert.equal(offre(r, 600, 100, 20, null).statut, 'a_valider');
+  assert.equal(offre(r, 600, 100, 20, null).margeInsuffisante, true);
   assert.equal(baremeValide({ ...r, offre_min: 300 }), false);
   assert.equal(baremeValide({ ...r, seuil_intermediaire_ttc: 960 }), false);
   assert.equal(lireMontant(''), null);
@@ -60,4 +60,13 @@ test('les véhicules aux noms proches ne se confondent pas', () => {
   assert.equal(trouverModele(cat, 'Citroën', 'C3 Picasso'), null);
   assert.equal(trouverModele(cat, 'Volkswagen', 'C3'), null);
   assert.equal(trouverModele([c3, c3], 'Citroën', 'C3'), null);
+});
+
+test('le minimum modifiable reste prioritaire sans transformer un coût inconnu en offre', () => {
+  const regles = { ...r, offre_min: 175 };
+  assert.deepEqual(offre(regles, 450, 470, 20, null), { statut: 'calcule', montant: 175, margeInsuffisante: true });
+  assert.deepEqual(offre(regles, 950, 50, 20, 160), { statut: 'calcule', montant: 175, margeInsuffisante: false });
+  assert.deepEqual(offre(regles, 950, 316.67, 20, null), { statut: 'calcule', montant: 175, margeInsuffisante: true });
+  assert.equal(offre(regles, null, 50, 20, null).statut, 'incomplet');
+  assert.equal(offre(regles, 950, null, 20, null).statut, 'incomplet');
 });

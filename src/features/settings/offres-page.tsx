@@ -44,7 +44,7 @@ export function OffresPage() {
         <section className="space-y-4 rounded-xl border bg-card p-4">
           <div>
             <h2 className="font-semibold">Par véhicule</h2>
-            <p className="text-sm text-muted-foreground">Une ligne par modèle. Laisse vide ce qui n’est pas vérifié. Un plafond par modèle peut réduire le plafond du palier, jamais l’augmenter.</p>
+            <p className="text-sm text-muted-foreground">Une ligne par modèle. Laisse vide ce qui n’est pas vérifié. Un plafond par modèle peut réduire le plafond du palier, sans descendre sous l’offre minimale.</p>
           </div>
           <div className="space-y-1">
             <Label htmlFor="modele-bareme">Modèle à modifier</Label>
@@ -94,7 +94,7 @@ function ReglesForm({ espace, bareme }: { espace: string; bareme: BaremeOffres }
   return <form onSubmit={soumettre} className="space-y-4 rounded-xl border bg-card p-4">
     <div>
       <h2 className="font-semibold">Paliers de l’atelier</h2>
-      <p className="text-sm text-muted-foreground">En dessous du premier seuil, l’offre minimale est aussi le plafond. Si même ce minimum laisse trop peu, le CRM affiche « À valider ».</p>
+      <p className="text-sm text-muted-foreground">En dessous du premier seuil, l’offre minimale est aussi le plafond. Si ce minimum laisse trop peu de marge, il s’applique quand même et une alerte s’affiche.</p>
     </div>
     <div className="grid gap-3 sm:grid-cols-2">
       {CHAMPS.map(c => <Champ key={c.cle} label={c.label} value={valeurs[c.cle]} decimal
@@ -160,7 +160,7 @@ function ModeleForm({ espace, modele, estNouveau, modeles, bareme, onSave }: {
     {REFERENCES.map(c => <Champ key={c.cle} label={c.label} value={champs[c.cle]} decimal
       onChange={v => actualiser(c.cle, v)} disabled={mutation.isPending} />)}
     {simule.statut === 'calcule' && <p className="text-sm font-medium">Plafond sur ces repères : {afficherEuros(simule.montant)}</p>}
-    {simule.statut === 'a_valider' && <p className="text-sm">À valider : marge insuffisante au minimum du barème.</p>}
+    {simule.statut === 'calcule' && simule.margeInsuffisante && <p className="text-sm text-due">Marge sous l’objectif : le minimum s’applique.</p>}
     {erreur && <p role="alert" className="text-sm text-destructive">{erreur}</p>}
     <Button disabled={mutation.isPending}>{estNouveau ? 'Ajouter au barème' : 'Enregistrer ce modèle'}</Button>
   </form>;

@@ -81,8 +81,11 @@ function CalculDossier({ modele, bareme, pointage, indisponible, chargement, vit
     <div aria-live="polite">
       <p className="text-base font-semibold tabular-nums">
         {resultat.statut === 'calcule' ? `${repere ? 'Plafond indicatif' : 'Offre maximale'} : ${afficherEuros(resultat.montant)}`
-          : resultat.statut === 'a_valider' ? 'À valider : marge insuffisante au minimum du barème' : attente}
+          : attente}
       </p>
+      {resultat.statut === 'calcule' && resultat.margeInsuffisante && (
+        <p className="text-xs font-medium text-due">Marge sous l’objectif : le minimum s’applique.</p>
+      )}
       {ttc !== null && <p className="text-xs text-muted-foreground">
         {confirme ? 'Encaissé enregistré dans Onify' : 'Repère historique des dossiers soldés'} : {afficherEuros(ttc)} TTC
         {achat !== null ? ` · Achat vitrage ${coutSaisi !== null ? 'saisi' : 'de référence'} : ${afficherEuros(achat)} HT` : ''}

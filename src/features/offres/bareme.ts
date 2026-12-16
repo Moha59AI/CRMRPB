@@ -89,8 +89,12 @@ export function calculerOffreMax(
   const disponible = Math.round(encaisse * 100 / (100 + tva)) - cent(achatHt) - cent(r.reste_min_ht);
   const limite = Math.min(disponible, cent(plafondPalier), plafondModele === null ? Infinity : cent(plafondModele));
   const pas = cent(r.pas);
-  if (!Number.isFinite(limite) || limite < min || pas < 1) return { statut: 'a_valider' } as const;
-  return { statut: 'calcule', montant: (min + Math.floor((limite - min) / pas) * pas) / 100 } as const;
+  if (!Number.isFinite(limite) || pas < 1) return { statut: 'incomplet' } as const;
+  return {
+    statut: 'calcule',
+    montant: (min + Math.max(0, Math.floor((limite - min) / pas)) * pas) / 100,
+    margeInsuffisante: disponible < min,
+  } as const;
 }
 
 export const OFFRES_DU_SITE = [
