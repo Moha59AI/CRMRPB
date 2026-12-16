@@ -13,6 +13,8 @@ import { lienItineraire } from '@/services/adresse-service';
 import { LIBELLE_VITRAGE } from '@/features/leads/lead-shared';
 import { LeadAddressFields, type ValeurAdresseLead } from '@/features/leads/lead-address-fields';
 import { ChampAssureur } from '@/features/leads/champ-assureur';
+import { OffreDossier } from '@/features/offres/offre-dossier';
+import { useCatalogueOffres } from '@/features/offres/offres-service';
 import { GiftGuideDialog } from './gift-guide-dialog';
 import { OnifyVehicleDetails } from './onify-vehicle-details';
 import type { GlassType, Lead, WindscreenCase } from '@/types';
@@ -238,6 +240,7 @@ function VehiculeEditor({ lead, onifyCase, onUpdate, disabled }: LeadOverviewSum
           </SelectContent>
         </Select>
       </div>
+      <div className="sm:col-span-2"><OffreDossier lead={lead} disabled={disabled} onUpdate={onUpdate} /></div>
       {onifyCase && (
         <div className="sm:col-span-2">
           <OnifyVehicleDetails dossier={onifyCase} registration={lead.vehicle_registration} />
@@ -330,6 +333,7 @@ function AdresseEditor({ lead, onUpdate, disabled }: LeadOverviewSummaryProps) {
 }
 
 function AssuranceEditor({ lead, onUpdate, disabled }: LeadOverviewSummaryProps) {
+  const catalogue = useCatalogueOffres(lead.workspace_id);
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <ChampAssureur
@@ -366,7 +370,9 @@ function AssuranceEditor({ lead, onUpdate, disabled }: LeadOverviewSummaryProps)
         <ChampResume id={`resume-${lead.id}-offre`} label="Cadeau / offre"
           value={lead.offer ?? ''} disabled={disabled}
           onChange={(value) => onUpdate({ offer: value })} />
-        <GiftGuideDialog key={lead.id} lead={lead} disabled={disabled} onChoose={offer => onUpdate({ offer })} />
+        {catalogue.isSuccess && !catalogue.data.bareme && (
+          <GiftGuideDialog key={lead.id} lead={lead} disabled={disabled} onChoose={offer => onUpdate({ offer })} />
+        )}
       </div>
     </div>
   );
