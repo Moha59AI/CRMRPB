@@ -34,7 +34,8 @@ test('la fiche laisse le choix du modèle modifier le brouillon, avec saisie man
 
 test('les modifications restent dans le brouillon explicite et un seul bouton enregistre', () => {
   assert.match(contenu, /onUpdate=\{onUpdate\}/);
-  assert.match(resume, /restent en brouillon/);
+  assert.match(resume, /Une seule sauvegarde pour la fiche/);
+  assert.match(modal, /onUpdate=\{brouillon.modifier\}/);
   assert.doesNotMatch(resume, /updateLead|supabase/);
   assert.match(modal, /<BarreEnregistrement/);
 });
