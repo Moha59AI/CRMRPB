@@ -20,6 +20,7 @@ export interface ModeleOffre {
   reference_encaissee_ttc: number | null;
   reference_achat_ht: number | null;
   plafond: number | null;
+  offre_indicative?: number | null;
 }
 
 export type EncaissementOffre =
@@ -61,6 +62,40 @@ export function trouverModele(catalogue: ModeleOffre[], marque: string, modele: 
   const exacts = catalogue.filter(ligne => cleMarque(ligne.marque) === marqueCle
     && (cleModele(ligne.modele) === modeleCle || cleModele(ligne.modele) === sansMarque));
   return exacts.length === 1 ? exacts[0] : null;
+}
+
+// Aide à la recherche, jamais utilisée pour déterminer l'identité d'un véhicule.
+export function rechercherModelesOffre(catalogue: ModeleOffre[], recherche: string, limite = 8): ModeleOffre[] {
+  const mots = cleModele(recherche).split(' ').filter(Boolean);
+  if (!mots.length) return [];
+  const normalises = mots.map(mot => mot === 'vw' ? 'volkswagen' : mot);
+  const hits = catalogue.flatMap(modele => {
+    const nom = cleModele(modele.modele);
+    const titre = [cleMarque(modele.marque), nom].join(' ');
+    const tokens = titre.split(' ');
+    if (!normalises.every(m => tokens.some(token => token.startsWith(m)))) return [];
+    const demande = normalises.join(' ');
+    const score = titre === demande ? 0 : nom === demande ? 1 : titre.startsWith(demande) ? 2 : 3;
+    return [{ modele, score }];
+  });
+  return hits.sort((a, b) => a.score - b.score).slice(0, limite).map(hit => hit.modele);
+}
+
+export function existeModeleOffre(catalogue: ModeleOffre[], marque: string, modele: string): boolean {
+  const normaliserModele = (nom: string) => {
+    const nomNormalise = cleModele(nom);
+    const prefixe = cleMarque(marque) + ' ';
+    return nomNormalise.startsWith(prefixe) ? nomNormalise.slice(prefixe.length) : nomNormalise;
+  };
+  return catalogue.some(m => cleMarque(m.marque) === cleMarque(marque)
+    && normaliserModele(m.modele) === normaliserModele(modele));
+}
+
+export function offreIndicativeAvantReglement(model: ModeleOffre, bareme: BaremeOffres, encaissement: EncaissementOffre) {
+  const montant = model.offre_indicative;
+  if (encaissement.statut !== 'absent' || !baremeValide(bareme) || typeof montant !== 'number'
+    || !Number.isFinite(montant) || montant <= 0) return null;
+  return Math.max(bareme.offre_min, Math.min(montant, bareme.plafond_superieur, model.plafond ?? Infinity));
 }
 
 export function lireEncaissement(value: unknown): EncaissementOffre {

@@ -4,14 +4,15 @@ import { supabase } from '@/lib/supabase';
 import { baremeValide, lireEncaissement, type BaremeOffres, type ModeleOffre } from './bareme';
 
 const REGLES = 'reste_min_ht,offre_min,seuil_intermediaire_ttc,plafond_intermediaire,seuil_superieur_ttc,plafond_superieur,pas';
-const MODELES = 'marque,modele,options_vitrage,reference_encaissee_ttc,reference_achat_ht,plafond';
+const MODELES = 'marque,modele,options_vitrage,reference_encaissee_ttc,reference_achat_ht,plafond,offre_indicative';
 export const rolesOffres = ['admin', 'manager', 'advisor'];
+export const cleCatalogueOffres = (espace?: string) => ['catalogue-offres', espace] as const;
 
 export function useCatalogueOffres(espace?: string) {
   const { profile } = useAuth();
   const autorise = Boolean(espace && profile?.workspace_id === espace && rolesOffres.includes(profile.role));
   return useQuery({
-    queryKey: ['catalogue-offres', espace, profile?.id, profile?.role],
+    queryKey: [...cleCatalogueOffres(espace), profile?.id, profile?.role],
     enabled: autorise,
     staleTime: 30_000,
     queryFn: async () => {
@@ -48,4 +49,12 @@ export async function sauverBareme(espace: string, bareme: BaremeOffres) {
 export async function sauverModeleOffre(espace: string, modele: ModeleOffre) {
   const { error } = await supabase.from('modeles_offres').upsert({ workspace_id: espace, ...modele });
   if (error) throw new Error('Impossible d’enregistrer le véhicule. Vérifie ton accès administrateur.');
+}
+
+export async function ajouterModeleOffre(espace: string, modele: ModeleOffre): Promise<ModeleOffre> {
+  const { data, error } = await supabase.from('modeles_offres').insert({ workspace_id: espace, ...modele })
+    .select(MODELES).single();
+  if (error?.code === '23505') throw new Error('Ce véhicule existe déjà. Sélectionne sa ligne sans la remplacer.');
+  if (error || !data) throw new Error('Le véhicule n’a pas été ajouté. Vérifie ton accès administrateur puis réessaie.');
+  return data as ModeleOffre;
 }

@@ -22,10 +22,12 @@ test('la prochaine action précède la saisie et le premier écran rassemble les
   assert.match(resume, /manquantsVehicule/);
 });
 
-test('la fiche laisse le choix du modèle modifier le brouillon, avec saisie manuelle en secours', () => {
-  assert.match(resume, /label="Modèle du véhicule"|>Modèle du véhicule</);
-  assert.match(resume, /onUpdate\(\{ vehicle_make: choix.marque, vehicle_model: choix.modele \}\)/);
-  assert.match(resume, /Saisir marque ou modèle manuellement/);
+test('la fiche laisse le choix du modèle modifier le brouillon, avec saisie manuelle en secours', async () => {
+  const champ = await readFile(new URL('../src/features/offres/modele-offre-editor.tsx', import.meta.url), 'utf8');
+  assert.match(resume, /<ModeleOffreEditor/);
+  assert.match(champ, /label="Modèle du véhicule"|>Modèle du véhicule</);
+  assert.match(champ, /onUpdate\(\{ vehicle_make: marque, vehicle_model: modele \}\)/);
+  assert.match(champ, /Saisir marque ou modèle sans créer d’offre/);
   assert.match(resume, /<LeadAddressFields/);
   assert.match(resume, /<ChampAssureur/);
   assert.match(resume, /intervention_address/);

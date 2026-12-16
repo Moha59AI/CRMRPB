@@ -11,7 +11,7 @@ import { LeadAddressFields, type ValeurAdresseLead } from '@/features/leads/lead
 import { ChampAssureur } from '@/features/leads/champ-assureur';
 import { OffreDossier } from '@/features/offres/offre-dossier';
 import { useCatalogueOffres } from '@/features/offres/offres-service';
-import { trouverModele } from '@/features/offres/bareme';
+import { ModeleOffreEditor } from '@/features/offres/modele-offre-editor';
 import { GiftGuideDialog } from './gift-guide-dialog';
 import { OnifyVehicleDetails } from './onify-vehicle-details';
 import type { GlassType, Lead, WindscreenCase } from '@/types';
@@ -40,7 +40,7 @@ export function LeadOverviewSummary({ lead, onifyCase, onUpdate, disabled, rende
       </BlocSaisie>
       <BlocSaisie numero={2} titre="Véhicule et assurance" manquants={manquantsVehicule}>
         <div className="grid items-start gap-3 sm:grid-cols-2">
-          <ModeleEditor {...champs} />
+          <ModeleOffreEditor {...champs} />
           <ChampAssureur id={`resume-${lead.id}-assurance`} valeur={lead.insurance}
             onChange={(value) => onUpdate({ insurance: value })} desactive={disabled} />
         </div>
@@ -85,38 +85,6 @@ function ContactEditor({ lead, onUpdate, disabled }: LeadOverviewSummaryProps) {
     <ChampResume id={`resume-${lead.id}-telephone`} label="Numéro de téléphone" value={lead.phone ?? ''}
       type="tel" autoComplete="tel" disabled={disabled} onChange={(value) => onUpdate({ phone: value })} />
     <div className="sm:col-span-2"><AdresseInterventionEditor lead={lead} onUpdate={onUpdate} disabled={disabled} /></div>
-  </div>;
-}
-
-function ModeleEditor({ lead, onUpdate, disabled }: LeadOverviewSummaryProps) {
-  const id = useId();
-  const { data } = useCatalogueOffres(lead.workspace_id);
-  const modeles = data?.modeles ?? [];
-  const modele = trouverModele(modeles, lead.vehicle_make ?? '', lead.vehicle_model ?? '');
-  const cle = (marque: string, nom: string) => JSON.stringify([marque, nom]);
-  const saisieLibre = (libelle: string) => <div className="grid gap-2 sm:grid-cols-2">
-    <ChampResume id={`resume-${lead.id}-marque`} label="Marque" value={lead.vehicle_make ?? ''}
-      disabled={disabled} onChange={(value) => onUpdate({ vehicle_make: value })} />
-    <ChampResume id={`resume-${lead.id}-modele`} label={libelle} value={lead.vehicle_model ?? ''}
-      disabled={disabled} onChange={(value) => onUpdate({ vehicle_model: value })} />
-  </div>;
-  if (!modeles.length) return saisieLibre('Modèle du véhicule');
-  const modeleActuel = [lead.vehicle_make, lead.vehicle_model].filter(Boolean).join(' ');
-  return <div className="space-y-1.5">
-    <Label htmlFor={id}>Modèle du véhicule</Label>
-    <select id={id} disabled={disabled} value={modele ? cle(modele.marque, modele.modele) : ''}
-      className="h-10 w-full rounded-lg border border-input bg-background px-2.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      onChange={(e) => {
-        const choix = modeles.find((m) => cle(m.marque, m.modele) === e.target.value);
-        if (choix) onUpdate({ vehicle_make: choix.marque, vehicle_model: choix.modele });
-      }}>
-      <option value="" disabled>{modeleActuel || 'Choisir la marque et le modèle'}</option>
-      {modeles.map((m) => <option key={cle(m.marque, m.modele)} value={cle(m.marque, m.modele)}>{m.marque} {m.modele}</option>)}
-    </select>
-    <details className="mt-1 text-xs">
-      <summary className="cursor-pointer text-muted-foreground">Saisir marque ou modèle manuellement</summary>
-      <div className="mt-2">{saisieLibre('Modèle saisi')}</div>
-    </details>
   </div>;
 }
 
