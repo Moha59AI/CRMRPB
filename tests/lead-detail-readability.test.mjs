@@ -57,7 +57,7 @@ test('le formulaire inferieur en doublon est retire', () => {
 });
 
 test('la note rapide et les derniers echanges restent directement accessibles', () => {
-  assert.match(contenu, /<Bloc titre="Note rapide">/);
+  assert.match(contenu, /aria-label="Notes du dossier"/);
   assert.match(contenu, /<Bloc titre="Derniers échanges">/);
   assert.match(contenu, /Voir tout l’historique/);
 });
