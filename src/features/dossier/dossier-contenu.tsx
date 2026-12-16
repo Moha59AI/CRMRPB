@@ -237,7 +237,7 @@ export function DossierContenu({
             </Button>
           </div>
           {saisieNoteOuverte && (
-            <form className="mt-3 space-y-2" onSubmit={(event) => {
+            <form className="mt-3 max-w-3xl space-y-2" onSubmit={(event) => {
               event.preventDefault();
               if (nouvelleNote.trim() && !ajouterNote.isPending) ajouterNote.mutate();
             }}>
@@ -267,7 +267,7 @@ export function DossierContenu({
               </div>
             ) : notes && notes.length > 0 ? (
               <>
-                <ul className="mt-3 space-y-2">
+                <ul className={cn("mt-3 grid gap-2", notes.length > 1 && "lg:grid-cols-2")}>
                   {notes.slice(0, 2).map((note) => <NoteLisible key={note.id} note={note} profiles={profiles} />)}
                 </ul>
                 {notes.length > 2 && (
@@ -275,7 +275,7 @@ export function DossierContenu({
                     <summary className="cursor-pointer rounded py-1 text-sm font-medium text-primary">
                       Voir les autres notes ({notes.length - 2})
                     </summary>
-                    <ul className="mt-2 space-y-2">
+                    <ul className={cn("mt-2 grid gap-2", notes.length > 3 && "lg:grid-cols-2")}>
                       {notes.slice(2).map((note) => <NoteLisible key={note.id} note={note} profiles={profiles} />)}
                     </ul>
                   </details>

@@ -171,6 +171,7 @@ test('les notes récentes et leur saisie sont accessibles avant l’offre', asyn
   const notes = contenu.indexOf('aria-label="Notes du dossier"');
   assert.ok(notes >= 0 && notes < contenu.indexOf('<LeadOverviewSummary'));
   assert.match(contenu, /notes\.slice\(0, 2\)/);
+  assert.match(contenu, /notes.length > 1 && "lg:grid-cols-2"/);
   assert.match(contenu, /notes\.slice\(2\)/);
   assert.match(contenu, /whitespace-pre-wrap break-words/);
   assert.match(contenu, /createNote\(\{ lead_id: lead.id, content: nouvelleNote.trim\(\) \}\)/);
