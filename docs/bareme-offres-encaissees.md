@@ -13,3 +13,9 @@ Appliquer la migration `20261216105000_bareme_offres_encaissees.sql`, puis charg
 Pour une famille de véhicules, préparer le catalogue en prenant le plus bas des encaissements soldés vérifiés comme source de référence, et le plus haut des coûts d’achat observés comme repère prudent. Ne pas substituer des paiements partiels ou des prix non documentés. L’absence de prix ou d’encaissement est enregistrée en NULL. Un repère de famille n’est pas un prix garanti pour chaque génération ou option. Le catalogue est un instantané importé : modifier ses valeurs dans les réglages, pas dans le fichier d’origine.
 
 Validation avant déploiement : test de rôles et d’isolation, sélection sur la fiche téléphone et ordinateur, changement de palier et de plafond par véhicule, règlement partiel et prix manquant. Ne pas déclencher le déploiement IONOS en fusionnant sans accord de validation.
+
+## Recherche et création depuis la fiche
+
+Saisir les premières lettres ou chiffres pour filtrer les propositions, puis choisir une ligne (clic, ou flèches et Entrée). La recherche ne modifie pas le véhicule tant qu'aucune ligne n'est choisie. Une saisie libre reste possible pour la fiche seule, sans créer une offre pour l'équipe.
+
+Un administrateur peut ajouter un modèle et son offre depuis les suggestions. La création insère une ligne dans le barème de l'espace sans remplacer d'offre existante. Le montant saisi est le plafond du modèle et un repère indicatif en l'absence de facture active, distinct des encaissements constatés. Un règlement partiel ou incohérent ne donne toujours pas de plafond définitif. Le formulaire ne change pas les montants encaissés, ne promet rien au client et ne sauvegarde pas la fiche à sa place. L'ajout nécessite la colonne `offre_indicative` de la migration `20261216114500_offre_indicative_modele.sql`.

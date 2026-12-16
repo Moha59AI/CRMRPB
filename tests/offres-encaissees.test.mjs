@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = await readFile(new URL('../src/features/offres/bareme.ts', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } });
-const { calculerOffreMax: offre, lireEncaissement: lire, trouverModele, baremeValide, lireMontant } = await import(
+const { calculerOffreMax: offre, lireEncaissement: lire, trouverModele, rechercherModelesOffre, existeModeleOffre, offreIndicativeAvantReglement, baremeValide, lireMontant } = await import(
   'data:text/javascript;base64,' + Buffer.from(outputText).toString('base64')
 );
 // Valeurs fictives ; le barème réel ne fait pas partie du dépôt.
@@ -69,4 +69,43 @@ test('le minimum modifiable reste prioritaire sans transformer un coût inconnu 
   assert.deepEqual(offre(regles, 950, 316.67, 20, null), { statut: 'calcule', montant: 175, margeInsuffisante: true });
   assert.equal(offre(regles, null, 50, 20, null).statut, 'incomplet');
   assert.equal(offre(regles, 950, null, 20, null).statut, 'incomplet');
+});
+
+test('la recherche préfixe et les accents aident au choix sans changer la correspondance exacte', () => {
+  const c3 = { marque: 'Citroën', modele: 'C3' };
+  const aire = { marque: 'Citroën', modele: 'C3 Aircross' };
+  const golf = { marque: 'Volkswagen', modele: 'Golf' };
+  const megane = { marque: 'Renault', modele: 'Mégane IV' };
+  const cat = [aire, c3, golf, megane];
+  assert.deepEqual(rechercherModelesOffre(cat, 'citroen C3'), [c3, aire]);
+  assert.deepEqual(rechercherModelesOffre(cat, 'C3 air'), [aire]);
+  assert.deepEqual(rechercherModelesOffre(cat, 'vw go'), [golf]);
+  assert.deepEqual(rechercherModelesOffre(cat, 'megan'), [megane]);
+  assert.deepEqual(rechercherModelesOffre(cat, ''), []);
+  assert.equal(trouverModele(cat, 'Citroën', 'C3 Air'), null);
+  assert.equal(existeModeleOffre(cat, 'citroen ', 'C3'), true);
+  assert.equal(existeModeleOffre(cat, 'Citroën', 'C3 Picasso'), false);
+});
+
+test('la référence manuelle n’est proposée que sans facture active et respecte minimum et plafonds', () => {
+  const m = { offre_indicative: 185, plafond: 185 };
+  assert.equal(offreIndicativeAvantReglement(m, r, { statut: 'absent' }), 185);
+  assert.equal(offreIndicativeAvantReglement(m, r, { statut: 'en_attente' }), null);
+  assert.equal(offreIndicativeAvantReglement(m, r, { statut: 'a_verifier' }), null);
+  assert.equal(offreIndicativeAvantReglement(m, r, { statut: 'solde', ttc: 875, tva: 20 }), null);
+  assert.equal(offreIndicativeAvantReglement({ offre_indicative: 75 }, r, { statut: 'absent' }), r.offre_min);
+  assert.equal(offreIndicativeAvantReglement({ offre_indicative: 475 }, r, { statut: 'absent' }), r.plafond_superieur);
+  assert.equal(offreIndicativeAvantReglement({ offre_indicative: null }, r, { statut: 'absent' }), null);
+});
+
+test('la création ne peut écraser un modèle du catalogue, et le nouveau repère ne modifie pas les droits', async () => {
+  const ui = await readFile(new URL('../src/features/offres/modele-offre-editor.tsx', import.meta.url), 'utf8');
+  const service = await readFile(new URL('../src/features/offres/offres-service.ts', import.meta.url), 'utf8');
+  const sql = await readFile(new URL('../supabase/migrations/20261216114500_offre_indicative_modele.sql', import.meta.url), 'utf8');
+  assert.match(ui, /profile\?\.role === 'admin'/);
+  assert.match(ui, /!impersonation/);
+  assert.match(ui, /reference_encaissee_ttc: null/);
+  assert.match(service.split('export async function ajouterModeleOffre')[1], /\.insert\(/);
+  assert.doesNotMatch(service.split('export async function ajouterModeleOffre')[1], /upsert/);
+  assert.doesNotMatch(sql, /create policy|drop policy|grant |update public/);
 });

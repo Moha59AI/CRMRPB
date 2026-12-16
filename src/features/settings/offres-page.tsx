@@ -20,7 +20,7 @@ const CHAMPS: { cle: keyof BaremeOffres; label: string }[] = [
 ];
 
 const MODELE_VIDE: ModeleOffre = {
-  marque: '', modele: '', options_vitrage: '', reference_encaissee_ttc: null, reference_achat_ht: null, plafond: null,
+  marque: '', modele: '', options_vitrage: '', reference_encaissee_ttc: null, reference_achat_ht: null, plafond: null, offre_indicative: null,
 };
 
 export function OffresPage() {
@@ -105,10 +105,11 @@ function ReglesForm({ espace, bareme }: { espace: string; bareme: BaremeOffres }
   </form>;
 }
 
-const REFERENCES: { cle: 'reference_encaissee_ttc' | 'reference_achat_ht' | 'plafond'; label: string }[] = [
+const REFERENCES: { cle: 'reference_encaissee_ttc' | 'reference_achat_ht' | 'plafond' | 'offre_indicative'; label: string }[] = [
   { cle: 'reference_encaissee_ttc', label: 'Repère encaissé TTC' },
   { cle: 'reference_achat_ht', label: 'Repère d’achat du pare-brise HT' },
   { cle: 'plafond', label: 'Plafond spécifique au modèle (€)' },
+  { cle: 'offre_indicative', label: 'Offre indicative avant règlement (€)' },
 ];
 
 function ModeleForm({ espace, modele, estNouveau, modeles, bareme, onSave }: {
@@ -148,7 +149,7 @@ function ModeleForm({ espace, modele, estNouveau, modeles, bareme, onSave }: {
     mutation.mutate({
       marque, modele: nom, options_vitrage: champs.options_vitrage.trim(),
       reference_encaissee_ttc: refs.reference_encaissee_ttc,
-      reference_achat_ht: refs.reference_achat_ht, plafond: refs.plafond,
+      reference_achat_ht: refs.reference_achat_ht, plafond: refs.plafond, offre_indicative: refs.offre_indicative,
     });
   };
   return <form onSubmit={soumettre} className="space-y-3">
