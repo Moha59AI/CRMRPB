@@ -148,11 +148,12 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
       const { error } = await updateLead(leadId as string, updates);
       if (error) throw new Error(error);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['lead', leadId] });
+    onSuccess: async (_, updates) => {
+      if (updates.status) queryClient.invalidateQueries({ queryKey: ['leads-funnel-summary'] });
       queryClient.invalidateQueries({ queryKey: ['leads'] });
       queryClient.invalidateQueries({ queryKey: ['relances'] });
       queryClient.invalidateQueries({ queryKey: ['relances-compteurs'] });
+      await queryClient.invalidateQueries({ queryKey: ['lead', leadId] });
     },
     onError: (e: Error) => toast.error(messageErreurBase(e.message)),
   });
@@ -373,20 +374,6 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
         )}
       </div>
 
-      <details className="mt-2">
-        <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Étapes du dossier</summary>
-        <div className="mt-2">
-          <LeadPipeline
-            statut={lead.status}
-            onChangerStatut={(statut: LeadStatus) => majLead.mutate(
-              { status: statut },
-              { onSuccess: () => toast.success('Étape mise à jour') },
-            )}
-            desactive={majLead.isPending}
-          />
-        </div>
-      </details>
-
       <div className="mt-3 hidden flex-wrap gap-2 sm:flex">
         <Button size="sm" className="rounded-full"
           onClick={appeler} disabled={!lead.phone}>
@@ -467,6 +454,17 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
         </>
       }
     >
+      <div className="mb-4">
+        <LeadPipeline
+          key={lead.id}
+          statut={lead.status}
+          onChangerStatut={(statut: LeadStatus) => majLead.mutate(
+            { status: statut },
+            { onSuccess: () => toast.success('Étape mise à jour') },
+          )}
+          desactive={majLead.isPending}
+        />
+      </div>
       <DossierContenu
         lead={brouillon.valeur ?? lead}
         profiles={profiles ?? []}

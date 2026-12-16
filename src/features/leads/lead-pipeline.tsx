@@ -26,23 +26,20 @@ interface LeadPipelineProps {
   desactive?: boolean;
 }
 
-/**
- * Parcours commercial visible par l'equipe.
- *
- * Cinq etapes seulement sont exposees. NRP reste une nuance de « A contacter »
- * et Onify enrichit « A planifier » en arriere-plan. Perdu et Cloture restent
- * des sorties confirmees, pas des colonnes du funnel quotidien.
- */
+/** Le choix manuel est réservé à la fiche, sans changer l'automatisation du tableau. */
 export function LeadPipeline({ statut, onChangerStatut, desactive }: LeadPipelineProps) {
   const [confirmation, setConfirmation] = useState<LeadJourneyStage | null>(null);
   const etapeCourante = commercialStageForStatus(statut);
-  const parcours = commercialFunnelStages;
-  const sorties = commercialExitStages.filter((etape) => !etape.automated || etape.key === etapeCourante.key);
-  const indexTrouve = parcours.findIndex((e) => e.key === etapeCourante.key);
-  const indexCourant = etapeCourante.key === 'cloture' ? parcours.length : indexTrouve;
+  const parcours = [
+    ...commercialFunnelStages,
+    ...commercialExitStages.filter((etape) => etape.key === 'intervention'),
+    ...commercialExitStages.filter((etape) => etape.key === 'cloture'),
+  ];
+  const sorties = commercialExitStages.filter((etape) => etape.key === 'perdu' || etape.key === 'sav');
+  const indexCourant = parcours.findIndex((etape) => etape.key === etapeCourante.key);
 
   const demanderChangement = (etape: LeadJourneyStage) => {
-    if (etape.key === etapeCourante.key || etape.automated) return;
+    if (desactive || etape.key === etapeCourante.key) return;
     if (etape.terminal) {
       setConfirmation(etape);
       return;
@@ -51,71 +48,19 @@ export function LeadPipeline({ statut, onChangerStatut, desactive }: LeadPipelin
   };
 
   const confirmer = () => {
-    if (!confirmation) return;
+    if (!confirmation || desactive) return;
     onChangerStatut(confirmation.targetStatus);
     setConfirmation(null);
   };
 
   return (
     <>
-      <div className="rounded-xl border border-border bg-card px-3 py-2.5">
-        {/* Chaque etape prend seulement la largeur de son libelle afin que le
-            parcours reste utilisable sur telephone. */}
-        <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-          {parcours.map((etape, index) => {
+      <section aria-label="Étapes du dossier" className="rounded-xl border border-border bg-card px-3 py-2.5">
+        <h2 className="mb-2 text-sm font-semibold">Étapes du dossier</h2>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[...parcours, ...sorties].map((etape, index) => {
             const active = etape.key === etapeCourante.key;
             const franchie = index < indexCourant;
-            return (
-              <div key={etape.key} className="flex shrink-0 items-center">
-                {index > 0 && (
-                  <span
-                    aria-hidden
-                    className={cn(
-                      'h-px w-3 shrink-0',
-                      franchie || active ? 'bg-primary/40' : 'bg-border',
-                    )}
-                  />
-                )}
-                <button
-                  type="button"
-                  disabled={desactive || active || etape.automated}
-                  onClick={() => demanderChangement(etape)}
-                  title={active
-                    ? `${etape.label} — étape actuelle`
-                    : etape.automated
-                      ? `${etape.label} — étape automatique`
-                      : `Passer à « ${etape.label} »`}
-                  aria-current={active ? 'step' : undefined}
-                  className={cn(
-                    'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-semibold transition-colors',
-                    active
-                      ? 'border-primary/35 bg-primary/10 text-foreground'
-                      : franchie
-                        ? 'border-transparent bg-surface text-muted-foreground hover:bg-muted'
-                        : 'border-transparent text-faint hover:bg-surface hover:text-muted-foreground',
-                    etape.automated && !active && 'cursor-not-allowed opacity-65',
-                    'disabled:cursor-default disabled:opacity-100',
-                  )}
-                >
-                  {(active || franchie) && (
-                    <Check
-                      aria-hidden
-                      className={cn('h-3.5 w-3.5 shrink-0', active ? 'text-primary' : 'text-muted-foreground/60')}
-                    />
-                  )}
-                  {etape.label}
-                </button>
-              </div>
-            );
-          })}
-
-          {/* Perdu et Cloture sortent le lead du travail actif : ils ne font
-              pas partie du fil, ils le terminent. */}
-          {sorties.length > 0 && (
-            <span aria-hidden className="mx-1.5 h-5 w-px shrink-0 bg-border" />
-          )}
-          {sorties.map((etape) => {
-            const active = etape.key === etapeCourante.key;
             return (
               <button
                 key={etape.key}
@@ -125,14 +70,17 @@ export function LeadPipeline({ statut, onChangerStatut, desactive }: LeadPipelin
                 title={active ? `${etape.label} — étape actuelle` : `Passer à « ${etape.label} »`}
                 aria-current={active ? 'step' : undefined}
                 className={cn(
-                  'inline-flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-semibold transition-colors',
+                  'inline-flex min-h-9 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs font-semibold transition-colors',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default',
                   active
-                    ? 'border-urgent/30 bg-urgent-soft text-urgent'
-                    : 'border-border text-muted-foreground hover:border-destructive/30 hover:bg-destructive/5 hover:text-destructive',
-                  'disabled:cursor-default disabled:opacity-100',
+                    ? 'border-primary/50 bg-primary/10 text-foreground'
+                    : 'border-border text-muted-foreground enabled:hover:border-primary/40 enabled:hover:bg-muted disabled:opacity-60',
+                  !active && etape.key === 'perdu' && 'enabled:hover:border-destructive/40 enabled:hover:text-destructive',
                 )}
               >
-                {active && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden />}
+                {(active || franchie) && (
+                  <Check aria-hidden className={cn('h-3.5 w-3.5 shrink-0', active ? 'text-primary' : 'opacity-60')} />
+                )}
                 {etape.label}
               </button>
             );
@@ -140,7 +88,7 @@ export function LeadPipeline({ statut, onChangerStatut, desactive }: LeadPipelin
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2">
-          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+          <p aria-live="polite" className="min-w-0 flex-1 text-xs text-muted-foreground">
             <span className="font-medium text-foreground">Étape actuelle : {etapeCourante.label}</span>
             {' — '}{leadStageDescription(statut)}
           </p>
@@ -156,18 +104,20 @@ export function LeadPipeline({ statut, onChangerStatut, desactive }: LeadPipelin
             </button>
           )}
         </div>
-      </div>
+      </section>
 
       <AlertDialog open={confirmation !== null} onOpenChange={(ouvert) => !ouvert && setConfirmation(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {confirmation?.key === 'perdu' ? 'Marquer ce lead comme perdu ?' : 'Clôturer ce dossier ?'}
+              {confirmation?.key === 'perdu' ? 'Marquer ce lead comme perdu ?' : confirmation?.key === 'sav' ? 'Passer ce dossier en SAV ?' : 'Clôturer ce dossier ?'}
             </AlertDialogTitle>
             <AlertDialogDescription>
               {confirmation?.key === 'perdu'
                 ? 'Le lead sortira des relances. Vous pourrez le remettre en nouveau lead si le client revient.'
-                : "Utilisez Clôturé seulement lorsque l’intervention est terminée. Le dossier sortira alors du parcours actif."}
+                : confirmation?.key === 'sav'
+                  ? 'Le dossier sortira du parcours commercial actif et passera dans le suivi après-vente.'
+                  : 'Le dossier sortira du parcours commercial actif. Cette action ne crée pas de facture et ne marque aucun paiement.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -176,7 +126,7 @@ export function LeadPipeline({ statut, onChangerStatut, desactive }: LeadPipelin
               className={cn('rounded-full', confirmation?.key === 'perdu' && 'bg-destructive text-destructive-foreground hover:bg-destructive/90')}
               onClick={confirmer}
             >
-              {confirmation?.key === 'perdu' ? 'Marquer perdu' : 'Clôturer'}
+              {confirmation?.key === 'perdu' ? 'Marquer perdu' : confirmation?.key === 'sav' ? 'Passer en SAV' : 'Clôturer'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
