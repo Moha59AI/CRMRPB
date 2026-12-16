@@ -21,6 +21,7 @@ export const ROLES_PAR_CHEMIN: Record<string, UserRole[]> = {
   '/clients': ['admin', 'manager', 'advisor', 'accountant'],
   '/cases': ['admin', 'manager', 'advisor', 'accountant', 'technician'],
   '/calendar': ['admin', 'manager', 'advisor', 'technician'],
+  '/calendar/techniciens': ['admin', 'manager', 'technician'],
   '/marketing': ['admin', 'manager', 'advisor'],
   '/campaigns': ['admin', 'manager', 'advisor'],
   '/communications': ['admin', 'manager', 'advisor'],
@@ -81,7 +82,7 @@ export const CHEMINS_CONSEILLER: readonly string[] = [
  * laterale, barre d'onglets -- passent tous par `cheminAutorise`. Une regle
  * recopiee a trois endroits finirait par diverger.
  */
-export const CHEMINS_ZONE_TEST: readonly string[] = ['/atelier'];
+export const CHEMINS_ZONE_TEST: readonly string[] = ['/atelier', '/calendar/techniciens'];
 
 export function estCheminZoneTest(chemin: string): boolean {
   return CHEMINS_ZONE_TEST.some((c) => chemin === c || chemin.startsWith(c + '/'));
@@ -100,6 +101,8 @@ export function cheminAutorise(
   dansZoneTest = false,
 ): boolean {
   if (!role) return false;
+  if ((chemin === '/calendar/techniciens' || chemin.startsWith('/calendar/techniciens/')) &&
+      !['admin', 'manager', 'technician'].includes(role)) return false;
   if (!dansZoneTest && estCheminZoneTest(chemin)) return false;
 
   // Le compte technicien est un accès planning, pas un accès CRM allégé.
