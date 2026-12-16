@@ -177,3 +177,12 @@ test('le service ne décide rien, il affiche', async () => {
   assert.match(service, /supabase\.rpc\('seed_zone_test'\)/);
   assert.doesNotMatch(service, /role === 'admin'/);
 });
+
+test('le bouton Zone de test est monté dans les deux menus', async () => {
+  const mobile = await read('src/layouts/app-layout.tsx');
+  const bureau = await read('src/components/DesktopTopHeader.tsx');
+  const bouton = await read(BANDEAU);
+  assert.match(mobile, /<BoutonZoneTest onEntree=\{onEntreeZoneTest\}/);
+  assert.match(bureau, /<BoutonZoneTest onEntree=/);
+  assert.match(bouton, /if \(!autorise \|\| dedans \|\| impersonation\) return null/);
+});

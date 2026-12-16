@@ -11,6 +11,7 @@
 import { FlaskConical, Loader2, LogOut, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useZoneTest } from './etat-zone';
+import { useAuth } from '@/features/auth/auth-context';
 
 /** Le bandeau permanent, affiché seulement dans l'espace de test. */
 export function BandeauZoneTest() {
@@ -63,17 +64,18 @@ export function BandeauZoneTest() {
 }
 
 /** Le bouton d'entrée, pour les comptes autorisés uniquement. */
-export function BoutonZoneTest({ reduit }: { reduit?: boolean }) {
+export function BoutonZoneTest({ reduit, onEntree }: { reduit?: boolean; onEntree?: () => void }) {
+  const { impersonation } = useAuth();
   const { autorise, dedans, basculer } = useZoneTest();
-  if (!autorise || dedans) return null;
+  if (!autorise || dedans || impersonation) return null;
 
   return (
     <Button
       type="button"
       variant="ghost"
       size="sm"
-      className="w-full justify-start rounded-lg text-xs text-muted-foreground hover:text-foreground"
-      onClick={() => basculer.mutate(true)}
+      className="h-11 w-full justify-start rounded-lg text-sm text-muted-foreground hover:text-foreground"
+      onClick={() => basculer.mutate(true, { onSuccess: () => onEntree?.() })}
       disabled={basculer.isPending}
       title="Zone de test — données fictives"
     >

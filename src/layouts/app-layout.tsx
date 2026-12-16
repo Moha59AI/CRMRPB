@@ -14,7 +14,7 @@ import { useAuth } from '@/features/auth/auth-context';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { BandeauZoneTest } from '@/features/zone-test/bandeau-zone-test';
+import { BandeauZoneTest, BoutonZoneTest } from '@/features/zone-test/bandeau-zone-test';
 import { cn } from '@/lib/utils';
 import { useLeadColorTheme } from '@/features/leads/use-lead-color-theme';
 import { CRMCommandPalette } from '@/components/CRMCommandPalette';
@@ -142,6 +142,7 @@ export function AppLayout() {
                 nom={[profile?.first_name, profile?.last_name].filter(Boolean).join(' ')}
                 role={profile?.role ?? null}
                 onDeconnexion={handleSignOut}
+                onEntreeZoneTest={() => setTiroirOuvert(false)}
                 onOuvrirRecherche={() => {
                   setTiroirOuvert(false);
                   setCommandeOuverte(true);
@@ -223,7 +224,7 @@ export function AppLayout() {
 
 /** Contenu du tiroir : la meme navigation, deployee et tactile. */
 function TiroirNavigation({
-  sections, estActif, onNaviguer, initials, nom, role, onDeconnexion, onOuvrirRecherche,
+  sections, estActif, onNaviguer, initials, nom, role, onDeconnexion, onOuvrirRecherche, onEntreeZoneTest,
 }: {
   sections: NavSection[];
   estActif: (path: string) => boolean;
@@ -233,6 +234,7 @@ function TiroirNavigation({
   role: string | null;
   onDeconnexion: () => void;
   onOuvrirRecherche: () => void;
+  onEntreeZoneTest: () => void;
 }) {
   return (
     <div className="flex h-full flex-col">
@@ -260,6 +262,7 @@ function TiroirNavigation({
       </div>
 
       <nav className="defilement-contenu flex-1 overflow-y-auto p-2">
+        <BoutonZoneTest onEntree={onEntreeZoneTest} />
         {sections.map((section, i) => (
           <div key={section.titre} className={cn(i > 0 && 'mt-4')}>
             <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/60">

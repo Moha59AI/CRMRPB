@@ -8,6 +8,7 @@ import { ClocheNotifications } from '@/components/ClocheNotifications';
 import { SelecteurTheme } from '@/components/SelecteurTheme';
 import { cn } from '@/lib/utils';
 import { roleLabels } from '@/config/roles';
+import { BoutonZoneTest } from '@/features/zone-test/bandeau-zone-test';
 import type { UserRole } from '@/types';
 
 const CHEMINS_PRINCIPAUX = ['/today', '/leads', '/calendar', '/tasks', '/emails'];
@@ -183,6 +184,7 @@ export function DesktopTopHeader({
             </div>
 
             <nav className="flex-1 overflow-y-auto px-3 py-4 scrollbar-thin">
+              <BoutonZoneTest onEntree={() => setModulesOpen(false)} />
               {sections.map((section, index) => (
                 <section key={section.titre} className={cn(index > 0 && 'mt-5')}>
                   <p className="mb-1.5 px-2 text-[9px] font-bold uppercase tracking-[0.17em] text-muted-foreground/70">
