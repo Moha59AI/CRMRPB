@@ -11,47 +11,40 @@ const resume = await readFile(
   'utf8',
 );
 
-test('la fiche ouvre sur un resume operationnel avant les formulaires', () => {
-  assert.match(contenu, /<ProchaineAction lead=\{lead\} \/>[\s\S]*<LeadOverviewSummary[\s\S]*lead=\{lead\}[\s\S]*onUpdate=\{onUpdate\}/);
-  assert.match(resume, /Résumé opérationnel/);
-  assert.match(resume, /Fiche complétée/);
-  assert.match(resume, /role="progressbar"/);
+const modal = await readFile(new URL('../src/features/dossier/dossier-modal.tsx', import.meta.url), 'utf8');
+const rdv = await readFile(new URL('../src/features/dossier/rendez-vous-fiche-panel.tsx', import.meta.url), 'utf8');
+
+test('la prochaine action précède la saisie et le premier écran rassemble les champs et l’offre', () => {
+  assert.match(contenu, /<ProchaineAction lead=\{lead\}[\s\S]*<LeadOverviewSummary[\s\S]*lead=\{lead\}[\s\S]*onUpdate=\{onUpdate\}/);
+  assert.match(resume, /titre="Coordonnées du client"[\s\S]*titre="Véhicule et assurance"[\s\S]*<OffreDossier/);
+  assert.match(resume, /Détails du vitrage et de la franchise/);
+  assert.match(resume, /manquantsClient/);
+  assert.match(resume, /manquantsVehicule/);
 });
 
-test('les informations essentielles sont organisees en quatre blocs lisibles', () => {
-  assert.match(resume, /titre="Contact"/);
-  assert.match(resume, /titre="Véhicule et vitrage"/);
-  assert.match(resume, /Adresse d'intervention/);
-  assert.match(resume, /titre="Assurance et offre"/);
-  assert.match(resume, /Cadeau \/ offre/);
-});
-
-test('les informations essentielles sont modifiables directement dans le resume', () => {
-  assert.doesNotMatch(resume, /Modifier ici|Terminer/);
-  assert.match(resume, /<ContactEditor lead=\{lead\} onUpdate=\{onUpdate\}/);
-  assert.match(resume, /<VehiculeEditor lead=\{lead\} onUpdate=\{onUpdate\}/);
-  assert.match(resume, /<AdresseEditor lead=\{lead\} onUpdate=\{onUpdate\}/);
-  assert.match(resume, /<AssuranceEditor lead=\{lead\} onUpdate=\{onUpdate\}/);
+test('la fiche laisse le choix du modèle modifier le brouillon, avec saisie manuelle en secours', () => {
+  assert.match(resume, /label="Modèle du véhicule"|>Modèle du véhicule</);
+  assert.match(resume, /onUpdate\(\{ vehicle_make: choix.marque, vehicle_model: choix.modele \}\)/);
+  assert.match(resume, /Saisir marque ou modèle manuellement/);
   assert.match(resume, /<LeadAddressFields/);
   assert.match(resume, /<ChampAssureur/);
-  assert.match(resume, /Les champs de saisie restent modifiables/);
-  assert.match(resume, /xl:grid-cols-2/);
-  assert.match(resume, /grid gap-3 sm:grid-cols-2/);
+  assert.match(resume, /intervention_address/);
+  assert.match(resume, /Adresse d’intervention, si différente/);
 });
 
-test('les modifications du resume restent dans le brouillon explicite', () => {
+test('les modifications restent dans le brouillon explicite et un seul bouton enregistre', () => {
   assert.match(contenu, /onUpdate=\{onUpdate\}/);
-  assert.match(resume, /Les changements restent en brouillon/);
+  assert.match(resume, /restent en brouillon/);
   assert.doesNotMatch(resume, /updateLead|supabase/);
+  assert.match(modal, /<BarreEnregistrement/);
 });
 
-test('la fiche signale clairement les informations manquantes', () => {
-  for (const libelle of [
-    'Téléphone', "Adresse d'intervention", 'Immatriculation', 'Vitrage', 'Assurance', 'Cadeau / offre',
-  ]) {
-    assert.ok(resume.includes(libelle), `${libelle} doit participer au contrôle de complétude`);
-  }
-  assert.match(resume, /information\$\{manquants\.length > 1 \? 's' : ''\} à compléter/);
+test('la fiche ne prend pas de rendez-vous en doublon, sans perdre la mention atelier', () => {
+  assert.match(contenu, /onglet === 'rdv'/);
+  assert.match(rdv, /La prise et la modification des créneaux se font dans Onify/);
+  assert.match(rdv, /RDV en atelier/);
+  assert.doesNotMatch(modal, /<AppointmentDialog|createAppointment/);
+  assert.match(modal, /ouvrirSms/);
 });
 
 test('le formulaire inferieur en doublon est retire', () => {

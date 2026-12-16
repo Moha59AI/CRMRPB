@@ -98,16 +98,18 @@ test('perdu et cloture demandent confirmation et le succes attend la base', asyn
   assert.doesNotMatch(page, /updateStatusMutation\.mutate\([^;]+;\s*toast\.success/s);
 });
 
-test('la fiche ouvre un vrai rendez-vous prérempli sans clôturer elle-même le dossier', async () => {
+test('la fiche montre les rendez-vous Onify sans recréer de créneau ou clôturer le dossier', async () => {
   const dossier = await read('src/features/dossier/dossier-modal.tsx');
   const agenda = await read('src/features/calendar/calendar-page.tsx');
 
   const dialogue = await read('src/features/calendar/appointment-dialog.tsx');
-  assert.match(dossier, /ficheIntervention=\{lead\}/);
-  assert.match(dossier, /setFicheRendezVous\(lead\.id\)/);
+  const panneau = await read('src/features/dossier/rendez-vous-fiche-panel.tsx');
+  assert.match(dossier, /onVoirRendezVous=\{\(\) => setOnglet\('rdv'\)\}/);
+  assert.match(panneau, /fetchRendezVousFiche\(leadId\)/);
+  assert.match(panneau, /Ouvrir Onify/);
   assert.match(dialogue, /lead_id: ficheIntervention\?\.id/);
   assert.match(dialogue, /form\.setValue\('leadId', id\)/);
-  assert.match(dossier, /await createAppointment\(data\)/);
+  assert.doesNotMatch(dossier, /createAppointment|<AppointmentDialog/);
   assert.doesNotMatch(dossier, /updateLead\([^)]*status: '(?:appointment_scheduled|converted)'/);
   assert.match(agenda, /await updateAppointment\(id, updates\)/);
   assert.doesNotMatch(agenda, /updateLead\([^)]*status: '(?:appointment_scheduled|converted)'/);

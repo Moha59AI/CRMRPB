@@ -225,7 +225,7 @@ test('seul ladministrateur voit et peut declencher la synchronisation serveur', 
 
 const contenuSimple = ({ children }) => createElement('div', null, children);
 const { LeadOverviewSummary } = charger(summaryJs, {
-  '@/components/ui/checkbox': { Checkbox: () => createElement('input', { type: 'checkbox', readOnly: true }) },
+  '@/components/ui/button': { Button: ({ children }) => createElement('button', { type: 'button' }, children) },
   '@/components/ui/input': { Input: (props) => createElement('input', props) },
   '@/components/ui/label': { Label: (props) => createElement('label', props) },
   '@/components/ui/select': {
@@ -236,9 +236,10 @@ const { LeadOverviewSummary } = charger(summaryJs, {
   '@/lib/utils': { cn: (...classes) => classes.filter((classe) => typeof classe === 'string').join(' ') },
   '@/services/adresse-service': { lienItineraire: () => null },
   '@/features/leads/lead-shared': { LIBELLE_VITRAGE: { windshield: 'Pare-brise' } },
-  '@/features/leads/lead-address-fields': { LeadAddressFields: () => createElement('div', null, 'Adresse du client') },
-  '@/features/leads/champ-assureur': { ChampAssureur: () => createElement('div', null, 'Assureur du client') },
-  '@/features/offres/offre-dossier': { OffreDossier: () => null },
+  '@/features/leads/lead-address-fields': { LeadAddressFields: ({idPrefix}) => createElement('label', { htmlFor: idPrefix }, 'Adresse') },
+  '@/features/leads/champ-assureur': { ChampAssureur: ({id}) => createElement('label', { htmlFor: id }, 'Assureur') },
+  '@/features/offres/offre-dossier': { OffreDossier: ({ complement }) => createElement('div', null, complement) },
+  '@/features/offres/bareme': { trouverModele: () => null },
   '@/features/offres/offres-service': { useCatalogueOffres: () => ({ isSuccess: false }) },
   './gift-guide-dialog': { GiftGuideDialog: () => null },
   './onify-vehicle-details': { OnifyVehicleDetails },
@@ -262,11 +263,11 @@ function resumeAffiche(modifications = {}, onifyCase = { ...dossier, onify_vehic
 
 test('le rendu reel regroupe les informations Onify dans Vehicule et vitrage sans doublon ni modification du brouillon', () => {
   const { html, saisie, updates } = resumeAffiche();
-  const debutVehicule = html.indexOf('Véhicule et vitrage');
+  const debutVehicule = html.indexOf('Véhicule et assurance');
   const vin = html.indexOf('VF1SYNTHETIC00001');
-  const finVehicule = html.indexOf('Adresse principale utilisée');
+  const finVehicule = html.indexOf('Offre et rendez-vous');
   assert.ok(debutVehicule >= 0 && vin > debutVehicule && finVehicule > vin);
-  for (const label of ['Immatriculation', 'Marque', 'Modèle']) {
+  for (const label of ['Immatriculation', 'Marque', 'Modèle du véhicule']) {
     assert.equal((html.match(new RegExp(`>${label}<`, 'g')) ?? []).length, 1, label);
   }
   assert.doesNotMatch(html, /Véhicule Onify/);
@@ -287,8 +288,18 @@ test('le formulaire transmet sa plaque en brouillon et masque les caracteristiqu
 
 test('une fiche sans dossier Onify conserve ses champs de saisie sans inventer des caracteristiques', () => {
   const { html, updates } = resumeAffiche({}, null);
-  assert.match(html, /Véhicule et vitrage/);
+  assert.match(html, /Véhicule et assurance/);
   assert.match(html, /value="AA-123-BB"/);
   assert.doesNotMatch(html, /VIN \/ numéro de série|Caractéristiques importées d’Onify|Véhicule Onify/);
+  assert.deepEqual(updates, []);
+});
+
+test('la saisie reste directe et place toutes les coordonnées avant le véhicule et l’assurance', () => {
+  const { html, updates } = resumeAffiche();
+  const labels = ['Nom', 'Prénom', 'E-mail', 'Adresse', 'Numéro de téléphone', 'Modèle du véhicule', 'Assureur'];
+  const indices = labels.map(label => html.indexOf(`>${label}<`));
+  assert.ok(indices.every((index, i) => index >= 0 && (i === 0 || index > indices[i-1])), indices.join(','));
+  assert.equal((html.match(/>Cadeau \/ offre annoncé au client</g) ?? []).length, 1);
+  assert.match(html, /Une seule sauvegarde pour la fiche/);
   assert.deepEqual(updates, []);
 });

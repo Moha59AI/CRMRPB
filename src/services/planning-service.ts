@@ -155,9 +155,9 @@ export async function enregistrerCommandeVitrage(id: string, commande: boolean):
   return data.glass_ordered === true;
 }
 
-export type RendezVousFiche = Pick<Appointment, 'id' | 'title' | 'start_time' | 'status' | 'at_workshop'>;
+export type RendezVousFiche = Pick<Appointment, 'id' | 'title' | 'start_time' | 'status' | 'at_workshop' | 'glass_ordered'>;
 
-const CHAMPS_RDV_FICHE = 'id, title, start_time, status, at_workshop';
+const CHAMPS_RDV_FICHE = 'id, title, start_time, status, at_workshop, glass_ordered';
 const STATUTS_RDV_FICHE = ['scheduled', 'confirmed'];
 
 export async function fetchRendezVousFiche(leadId: string): Promise<RendezVousFiche[]> {

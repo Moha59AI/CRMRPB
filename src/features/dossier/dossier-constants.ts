@@ -1,13 +1,14 @@
 import type { Location } from 'react-router-dom';
 
 export type OngletDossier =
-  | 'apercu' | 'documents' | 'assurance' | 'facturation' | 'historique';
+  | 'apercu' | 'documents' | 'rdv' | 'assurance' | 'facturation' | 'historique';
 
 export const ONGLETS: { cle: OngletDossier; label: string }[] = [
   { cle: 'apercu', label: "Vue d'ensemble" },
   { cle: 'documents', label: 'Documents' },
+  { cle: 'rdv', label: 'RDV Onify' },
   { cle: 'assurance', label: 'Assurance' },
-  { cle: 'facturation', label: 'Facturation' },
+  { cle: 'facturation', label: 'Factures' },
   { cle: 'historique', label: 'Historique' },
 ];
 
