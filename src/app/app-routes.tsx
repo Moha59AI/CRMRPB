@@ -25,6 +25,7 @@ const ClientModal = lazy(() => import('@/features/client/client-modal').then((m)
 const LegacyOnifyCaseRedirect = lazy(() => import('@/features/cases/legacy-onify-case-redirect').then((m) => ({ default: m.LegacyOnifyCaseRedirect })));
 const ContactsPage = lazy(() => import('@/features/contacts/contacts-page').then((m) => ({ default: m.ContactsPage })));
 const CalendarPage = lazy(() => import('@/features/calendar/calendar-page').then((m) => ({ default: m.CalendarPage })));
+const TechniciensPilotPage = lazy(() => import('@/features/techniciens/techniciens-pilot-page').then((m) => ({ default: m.TechniciensPilotPage })));
 const FollowUpPage = lazy(() => import('@/features/follow-up/follow-up-page').then((m) => ({ default: m.FollowUpPage })));
 const WorkflowsPage = lazy(() => import('@/features/workflows/workflows-page').then((m) => ({ default: m.WorkflowsPage })));
 const MarketingPage = lazy(() => import('@/features/marketing/marketing-page').then((m) => ({ default: m.MarketingPage })));
@@ -143,6 +144,9 @@ export function AppRoutes() {
           <Route path="/cases" element={charger(<LegacyOnifyCaseRedirect />)} />
           <Route path="/contacts" element={charger(<ContactsPage />)} />
           <Route path="/calendar" element={charger(<CalendarPage />)} />
+          {import.meta.env.VITE_CRM_TRIP_PILOT === 'true' && (
+            <Route path="/calendar/techniciens" element={charger(<TechniciensPilotPage />)} />
+          )}
           <Route path="/tasks" element={charger(<FollowUpPage />)} />
           <Route path="/follow-up" element={<Navigate to="/tasks" replace />} />
           <Route path="/workflows" element={charger(<WorkflowsPage />)} />

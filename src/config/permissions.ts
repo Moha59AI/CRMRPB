@@ -21,6 +21,7 @@ export const ROLES_PAR_CHEMIN: Record<string, UserRole[]> = {
   '/clients': ['admin', 'manager', 'advisor', 'accountant'],
   '/cases': ['admin', 'manager', 'advisor', 'accountant', 'technician'],
   '/calendar': ['admin', 'manager', 'advisor', 'technician'],
+  '/calendar/techniciens': ['admin', 'manager', 'technician'],
   '/marketing': ['admin', 'manager', 'advisor'],
   '/campaigns': ['admin', 'manager', 'advisor'],
   '/communications': ['admin', 'manager', 'advisor'],
@@ -100,6 +101,8 @@ export function cheminAutorise(
   dansZoneTest = false,
 ): boolean {
   if (!role) return false;
+  if ((chemin === '/calendar/techniciens' || chemin.startsWith('/calendar/techniciens/')) &&
+      (import.meta.env.VITE_CRM_TRIP_PILOT !== 'true' || !['admin', 'manager', 'technician'].includes(role))) return false;
   if (!dansZoneTest && estCheminZoneTest(chemin)) return false;
 
   // Le compte technicien est un accès planning, pas un accès CRM allégé.

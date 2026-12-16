@@ -38,7 +38,7 @@ import {
 import { fr } from 'date-fns/locale';
 import { toast } from 'sonner';
 
-import { useNavigate, useLocation } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/features/auth/auth-context';
 import { supabase } from '@/lib/supabase';
 import { PageHeader } from '@/components/PageHeader';
@@ -910,6 +910,7 @@ function AppointmentDetailSheet({
   peutSupprimer,
   peutNaviguerHorsPlanning,
   peutCocherCommande,
+  peutOuvrirTrajet,
   commandeEnCours,
   onCommandeChange,
 }: {
@@ -929,6 +930,7 @@ function AppointmentDetailSheet({
   peutSupprimer: boolean;
   peutNaviguerHorsPlanning: boolean;
   peutCocherCommande: boolean;
+  peutOuvrirTrajet: boolean;
   commandeEnCours: boolean;
   onCommandeChange: (commande: boolean) => void;
   /** L'offre est ecrite sur le lead : les rendez-vous doivent etre relus. */
@@ -967,6 +969,12 @@ function AppointmentDetailSheet({
         </SheetHeader>
 
         <div className="flex-1 space-y-5 overflow-y-auto px-4 py-2">
+          {peutOuvrirTrajet && (
+            <Link to={'/calendar/techniciens?rdv=' + encodeURIComponent(appointment.id)}
+              className="block rounded-xl border border-primary/40 p-3 text-sm font-medium text-primary">
+              Gérer mon trajet
+            </Link>
+          )}
           {/* Type & status badges */}
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="outline" className="gap-1">
@@ -1686,6 +1694,11 @@ export function CalendarPage() {
 
       {/* Toolbar */}
       <div className="gutter-x border-b border-border py-3">
+        {import.meta.env.VITE_CRM_TRIP_PILOT === 'true' && ['admin', 'manager'].includes(profile?.role ?? '') && (
+          <Link to="/calendar/techniciens" className="mb-2 inline-flex rounded-lg border px-3 py-2 text-sm font-medium">
+            Techniciens
+          </Link>
+        )}
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           {/* Navigation */}
           <div className="flex w-full items-center gap-2 lg:w-auto">
@@ -1916,6 +1929,9 @@ export function CalendarPage() {
         peutSupprimer={!estTechnicien}
         peutNaviguerHorsPlanning={!estTechnicien}
         peutCocherCommande={['admin', 'manager', 'advisor'].includes(profile?.role ?? '')}
+        peutOuvrirTrajet={import.meta.env.VITE_CRM_TRIP_PILOT === 'true' && estTechnicien &&
+          !!user && selectedAppt?.assigned_user_id === user.id && selectedAppt.type === 'intervention' &&
+          selectedAppt.at_workshop !== true && ['scheduled','confirmed'].includes(selectedAppt.status)}
         commandeEnCours={commandeMutation.isPending || updateMutation.isPending}
         onCommandeChange={(commande) => {
           if (selectedAppt) commandeMutation.mutate({ id: selectedAppt.id, commande });
