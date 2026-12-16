@@ -11,9 +11,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { LIBELLE_STATUT_RDV } from '@/features/calendar/statut-rendez-vous';
 import { enregistrerRendezVousAtelier, fetchRendezVousFiche, type RendezVousFiche } from '@/services/planning-service';
 
-export function RendezVousFichePanel({ leadId, onPlanifier }: {
+export function RendezVousFichePanel({ leadId, onVoirRendezVous }: {
   leadId: string;
-  onPlanifier: () => void;
+  onVoirRendezVous?: () => void;
 }) {
   const client = useQueryClient();
   const cle = ['rendez-vous-fiche', leadId];
@@ -32,18 +32,39 @@ export function RendezVousFichePanel({ leadId, onPlanifier }: {
       void client.invalidateQueries({ queryKey: cle });
     },
   });
+  const rdvSuivant = rdvs.data?.find((rdv) => Date.parse(rdv.start_time) >= Date.now());
   return (
     <section className="space-y-3 rounded-xl border border-border bg-card p-3 sm:p-4" aria-label="Rendez-vous d’intervention">
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <CalendarClock className="size-4" aria-hidden /> Rendez-vous
+          <CalendarClock className="size-4 text-primary" aria-hidden /> {onVoirRendezVous ? 'Prochain rendez-vous' : 'Rendez-vous Onify'}
         </h2>
-        <Button type="button" size="sm" variant="outline" onClick={onPlanifier}>Planifier un RDV</Button>
+        {!onVoirRendezVous && <Button asChild size="sm" variant="outline">
+          <a href="https://app.onify.fr/glass" target="_blank" rel="noopener noreferrer">Ouvrir Onify</a>
+        </Button>}
       </div>
+      {!onVoirRendezVous && <p className="text-xs text-muted-foreground">
+        La prise et la modification des créneaux se font dans Onify. La mention atelier est réglable ici.
+      </p>}
       {rdvs.isPending ? (
         <Skeleton className="h-6 w-full" />
       ) : rdvs.isError ? (
         <EtatErreur titre="Rendez-vous indisponibles" erreur={rdvs.error} onReessayer={() => void rdvs.refetch()} />
+      ) : onVoirRendezVous ? (
+        <div className="space-y-2">
+          {rdvSuivant ? <div>
+            <p className="text-sm font-semibold">{format(new Date(rdvSuivant.start_time), "EEEE d MMMM 'à' HH:mm", { locale: fr })}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {LIBELLE_STATUT_RDV[rdvSuivant.status]}{rdvSuivant.at_workshop
+                ? <span className="ml-1.5 rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-900">Atelier</span> : null}
+            </p>
+            {typeof rdvSuivant.glass_ordered === 'boolean' &&
+              <p className="mt-1 text-xs text-muted-foreground">
+                {rdvSuivant.glass_ordered ? 'Pare-brise commandé' : 'Pare-brise non marqué comme commandé'}
+              </p>}
+          </div> : <p className="text-xs text-muted-foreground">Pas de prochain rendez-vous dans le planning.</p>}
+          <Button type="button" size="sm" variant="outline" onClick={onVoirRendezVous}>Voir les rendez-vous</Button>
+        </div>
       ) : rdvs.data.length === 0 ? (
         <p className="text-xs text-muted-foreground">Aucun rendez-vous planifié sur cette fiche.</p>
       ) : (

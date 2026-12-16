@@ -3,7 +3,7 @@ import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronRight, Phone, FileText, User,
-  CalendarPlus, Car, MapPin, Shield, AlertTriangle, Check, Clock, Loader2, PhoneMissed,
+  Car, AlertTriangle, Check, Clock, Loader2, PhoneMissed, MessageSquare,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -30,13 +30,11 @@ import { enregistrerResultatAppel } from '@/services/relances-service';
 import { messageNrp } from '@/features/relances/message-nrp';
 import { prepareClientDocumentRequest } from '@/services/client-documents-service';
 import { DossierContenu } from './dossier-contenu';
-import { AppointmentDialog } from '@/features/calendar/appointment-dialog';
-import { createAppointment } from '@/services/planning-service';
 import {
   ONGLETS, type OngletDossier, type EtatOuvertureDossier,
   etatApresRetour, etatVersFiche,
 } from './dossier-constants';
-import type { Appointment, Lead, LeadStatus } from '@/types';
+import type { Lead, LeadStatus } from '@/types';
 
 interface DossierModalProps {
   /** En plein écran (URL ouverte directement), il n'y a rien derrière à préserver. */
@@ -72,38 +70,20 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
 
   const { profile } = useAuth();
   const peutGererRendezVous = ['admin', 'manager', 'advisor'].includes(profile?.role ?? '');
-  const [ficheRendezVous, setFicheRendezVous] = useState<string | null>(null);
   // RLS ne laisse lire les factures qu'a l'administration : sans ce filtre,
   // un conseiller ouvrirait un onglet vide.
   const onglets = useMemo(
     () => (cheminAutorise('/billing', profile?.role ?? null)
       ? ONGLETS
-      : ONGLETS.filter((o) => o.cle !== 'facturation')),
-    [profile?.role],
+      : ONGLETS.filter((o) => o.cle !== 'facturation'))
+      .filter((o) => o.cle !== 'rdv' || peutGererRendezVous),
+    [profile?.role, peutGererRendezVous],
   );
 
   const { data: lead, isLoading } = useQuery({
     queryKey: ['lead', leadId],
     queryFn: () => fetchLeadById(leadId as string),
     enabled: !!leadId,
-  });
-
-  const creerRendezVous = useMutation({
-    mutationFn: async (data: Partial<Appointment>) => {
-      const result = await createAppointment(data);
-      if (result.error || !result.appointment) throw new Error(result.error ?? 'Rendez-vous non créé.');
-      return result.appointment;
-    },
-    onSuccess: (rdv) => {
-      setFicheRendezVous(null);
-      toast.success('Rendez-vous créé');
-      for (const cle of [
-        ['rendez-vous-fiche', rdv.lead_id], ['appointments'], ['interventions-carte'],
-        ['interventions-non-localisees'], ['lead', rdv.lead_id], ['leads'],
-        ['leads-funnel-summary'], ['relances'], ['relances-compteurs'],
-      ]) void queryClient.invalidateQueries({ queryKey: cle });
-    },
-    onError: (e: Error) => toast.error(messageErreurBase(e.message)),
   });
 
   const { data: profiles } = useQuery({
@@ -261,6 +241,11 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
     journaliser('call_outbound', 'Appel depuis la fiche');
   };
 
+  const ouvrirSms = () => {
+    const numero = lead?.phone?.replace(/[^+0-9]/g, '');
+    if (numero) window.location.href = `sms:${numero}`;
+  };
+
   /**
    * Passage en statut NRP : c'est `enregistrerResultatAppel` qui fait foi, pas
    * la mutation de la fiche. Elle seule remet `next_action_at` a null. Une
@@ -375,17 +360,8 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
             {lead.phone}
           </a>
         )}
-        {lead.city && (
-          <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{lead.city}</span>
-        )}
         {(lead.vehicle_make || lead.vehicle_model) && (
           <span className="flex items-center gap-1"><Car className="h-3.5 w-3.5" />{vehicleLabel(lead)}</span>
-        )}
-        {lead.vehicle_registration && (
-          <span className="font-medium text-foreground tabular">{lead.vehicle_registration}</span>
-        )}
-        {lead.insurance && (
-          <span className="flex items-center gap-1"><Shield className="h-3.5 w-3.5" />{lead.insurance}</span>
         )}
         {lead.glass_type && (
           <span className="font-medium text-foreground">{LIBELLE_VITRAGE[lead.glass_type]}</span>
@@ -397,21 +373,27 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
         )}
       </div>
 
-      <div className="mt-3">
-        <LeadPipeline
-          statut={lead.status}
-          onChangerStatut={(statut: LeadStatus) => majLead.mutate(
-            { status: statut },
-            { onSuccess: () => toast.success(`Étape mise à jour`) },
-          )}
-          desactive={majLead.isPending}
-        />
-      </div>
+      <details className="mt-2">
+        <summary className="cursor-pointer text-xs font-medium text-muted-foreground">Étapes du dossier</summary>
+        <div className="mt-2">
+          <LeadPipeline
+            statut={lead.status}
+            onChangerStatut={(statut: LeadStatus) => majLead.mutate(
+              { status: statut },
+              { onSuccess: () => toast.success('Étape mise à jour') },
+            )}
+            desactive={majLead.isPending}
+          />
+        </div>
+      </details>
 
       <div className="mt-3 hidden flex-wrap gap-2 sm:flex">
-        <Button size="sm" variant="outline" className="rounded-full"
+        <Button size="sm" className="rounded-full"
           onClick={appeler} disabled={!lead.phone}>
           <Phone className="mr-1.5 h-3.5 w-3.5" />Appeler
+        </Button>
+        <Button size="sm" variant="outline" className="rounded-full" onClick={ouvrirSms} disabled={!lead.phone}>
+          <MessageSquare className="mr-1.5 h-3.5 w-3.5" />SMS
         </Button>
         <Button size="sm" variant="outline" className="rounded-full"
           onClick={signalerNrp} disabled={!lead.phone || marquerNrp.isPending}>
@@ -421,12 +403,6 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
           onClick={demanderDocuments} disabled={!lead.phone}>
           <FileText className="mr-1.5 h-3.5 w-3.5" />Documents
         </Button>
-        {peutGererRendezVous && (
-          <Button size="sm" variant="outline" className="rounded-full"
-            onClick={() => setFicheRendezVous(lead.id)}>
-            <CalendarPlus className="mr-1.5 h-3.5 w-3.5" />RDV
-          </Button>
-        )}
         {lead.contact_id && (
           <Button size="sm" variant="ghost" className="rounded-full"
             onClick={() => navigate(`/clients/${lead.contact_id}`, { state: etatVersFiche(location) })}>
@@ -485,6 +461,7 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
       actionsMobile={
         <>
           <ActionMobile icone={Phone} label="Appeler" onClick={appeler} desactive={!lead.phone} />
+          <ActionMobile icone={MessageSquare} label="SMS" onClick={ouvrirSms} desactive={!lead.phone} />
           <ActionMobile icone={PhoneMissed} label="NRP" onClick={signalerNrp} desactive={!lead.phone || marquerNrp.isPending} />
           <ActionMobile icone={FileText} label="Documents" onClick={demanderDocuments} desactive={!lead.phone} />
         </>
@@ -498,22 +475,9 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
         enregistrement={majLead.isPending}
         onVoirHistorique={() => setOnglet('historique')}
         peutGererRendezVous={peutGererRendezVous}
-        onPlanifierRendezVous={() => setFicheRendezVous(lead.id)}
+        onVoirRendezVous={() => setOnglet('rdv')}
+        onVoirDocuments={() => setOnglet('documents')}
       />
-
-      {peutGererRendezVous && ficheRendezVous === lead.id && (
-        <AppointmentDialog
-          key={lead.id}
-          open
-          ficheIntervention={lead}
-          profiles={profiles ?? []}
-          saving={creerRendezVous.isPending}
-          onOpenChange={(ouvert) => {
-            if (!ouvert && !creerRendezVous.isPending) setFicheRendezVous(null);
-          }}
-          onSave={(data) => creerRendezVous.mutate(data)}
-        />
-      )}
 
       <AlertDialog open={fermetureDemandee} onOpenChange={setFermetureDemandee}>
         <AlertDialogContent className="sm:rounded-2xl">

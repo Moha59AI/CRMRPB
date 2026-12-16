@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Gift } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,57 +10,50 @@ import { rolesOffres, useCatalogueOffres, useEncaissementOffre } from './offres-
 interface Props {
   lead: Lead;
   disabled?: boolean;
-  onUpdate: (updates: Partial<Lead>) => void;
+  complement: ReactNode;
 }
 
-export function OffreDossier({ lead, disabled, onUpdate }: Props) {
+export function OffreDossier({ lead, disabled, complement }: Props) {
   const { profile } = useAuth();
-  const id = useId();
   const autorise = profile?.workspace_id === lead.workspace_id && rolesOffres.includes(profile.role);
   const catalogue = useCatalogueOffres(lead.workspace_id);
   const vitrageCompatible = lead.glass_type == null || lead.glass_type === 'pare_brise';
   const modele = trouverModele(catalogue.data?.modeles ?? [], lead.vehicle_make ?? '', lead.vehicle_model ?? '');
   const factures = useEncaissementOffre(lead.workspace_id, lead.id, autorise && vitrageCompatible && Boolean(catalogue.data?.bareme && modele));
-  if (!autorise) return null;
-  if (catalogue.isError) return <p role="status" className="text-xs text-muted-foreground">Barème des offres indisponible.</p>;
-  if (catalogue.isPending) return <p role="status" className="text-xs text-muted-foreground">Chargement du barème des offres…</p>;
-  if (!catalogue.data?.bareme) return null;
-  if (!vitrageCompatible) return <p className="text-xs text-muted-foreground">Barème réservé au remplacement de pare-brise.</p>;
+  const bareme = catalogue.data?.bareme;
+  const message = catalogue.isError ? 'Barème des offres indisponible.'
+    : catalogue.isPending ? 'Chargement du barème des offres…'
+    : !bareme ? null
+    : !vitrageCompatible ? 'Barème réservé au remplacement de pare-brise.'
+    : !modele ? 'Sélectionne un modèle du barème dans « Véhicule et assurance » pour afficher le plafond.'
+    : null;
 
-  return <section className="space-y-2 rounded-xl border border-primary/20 bg-primary/5 p-3" aria-label="Offre commerciale">
-    <div className="flex items-center gap-2 text-sm font-semibold"><Gift className="h-4 w-4 text-primary" /> Offre commerciale</div>
-    <div className="space-y-1">
-      <Label htmlFor={id} className="text-xs">Modèle du barème</Label>
-      <select id={id} disabled={disabled} value={modele ? JSON.stringify([modele.marque, modele.modele]) : ''}
-        className="h-10 w-full rounded-md border border-input bg-background px-2 text-sm"
-        onChange={e => {
-          const choix = catalogue.data?.modeles.find(m => JSON.stringify([m.marque, m.modele]) === e.target.value);
-          if (choix) onUpdate({ vehicle_make: choix.marque, vehicle_model: choix.modele });
-        }}>
-        <option value="" disabled>Choisir la marque et le modèle</option>
-        {catalogue.data.modeles.map(m => <option key={JSON.stringify([m.marque, m.modele])} value={JSON.stringify([m.marque, m.modele])}>{m.marque} {m.modele}</option>)}
-      </select>
-    </div>
-    {!modele ? <p className="text-xs text-muted-foreground">Aucun plafond sans modèle identifié dans le barème.</p>
-      : <CalculDossier key={JSON.stringify([lead.id, modele.marque, modele.modele])}
-          modele={modele} bareme={catalogue.data.bareme} pointage={factures.data ?? { statut: 'a_verifier' }}
-          indisponible={factures.isError || !lead.affaire_id} chargement={factures.isPending}
-          vitrageConfirme={lead.glass_type === 'pare_brise'} />}
-    <details className="text-xs text-muted-foreground">
+  return <section className="space-y-3 rounded-xl border border-primary/20 bg-card p-3 sm:p-4" aria-label="Offre commerciale">
+    <h2 className="flex items-center gap-2 text-sm font-semibold"><Gift className="h-4 w-4 text-primary" aria-hidden /> Offre commerciale</h2>
+    {autorise && message && <p role="status" className="text-xs text-muted-foreground">{message}</p>}
+    {autorise && !message && modele && bareme && vitrageCompatible && (
+      <CalculDossier key={JSON.stringify([lead.id, modele.marque, modele.modele])}
+        modele={modele} bareme={bareme} pointage={factures.data ?? { statut: 'a_verifier' }}
+        indisponible={factures.isError || !lead.affaire_id} chargement={factures.isPending}
+        vitrageConfirme={lead.glass_type === 'pare_brise'} disabled={disabled} />
+    )}
+    {complement}
+    {autorise && bareme && <details className="text-xs text-muted-foreground">
       <summary className="cursor-pointer">Choix proposés sur le site</summary>
       <ul className="ml-4 mt-1 list-disc">{OFFRES_DU_SITE.map(offre => <li key={offre}>{offre}</li>)}</ul>
       <p className="mt-1">Le plafond est un budget interne, pas une promesse client. Les cadeaux, l’offre duo et la franchise restent à valider.</p>
-    </details>
+    </details>}
   </section>;
 }
 
-function CalculDossier({ modele, bareme, pointage, indisponible, chargement, vitrageConfirme }: {
+function CalculDossier({ modele, bareme, pointage, indisponible, chargement, vitrageConfirme, disabled }: {
   modele: NonNullable<ReturnType<typeof trouverModele>>;
   bareme: Parameters<typeof calculerOffreMax>[0];
   pointage: EncaissementOffre;
   indisponible: boolean;
   chargement: boolean;
   vitrageConfirme: boolean;
+  disabled?: boolean;
 }) {
   const id = useId();
   const [cout, setCout] = useState('');
@@ -78,11 +71,11 @@ function CalculDossier({ modele, bareme, pointage, indisponible, chargement, vit
     : 'Coût du pare-brise à renseigner';
   return <div className="space-y-2">
     {modele.options_vitrage && <p className="text-xs text-muted-foreground">Options observées : {modele.options_vitrage}. Vérifier la version.</p>}
-    <div aria-live="polite">
-      <p className="text-base font-semibold tabular-nums">
-        {resultat.statut === 'calcule' ? `${repere ? 'Plafond indicatif' : 'Offre maximale'} : ${afficherEuros(resultat.montant)}`
-          : attente}
-      </p>
+    <div className="space-y-1 rounded-lg bg-primary/10 p-3" aria-live="polite">
+      {resultat.statut === 'calcule' ? <>
+        <p className="text-xs font-medium text-muted-foreground">{repere ? 'Plafond indicatif' : 'Offre maximale'}</p>
+        <p className="text-3xl font-semibold leading-none tabular-nums text-foreground">{afficherEuros(resultat.montant)}</p>
+      </> : <p className="text-sm font-semibold">{attente}</p>}
       {resultat.statut === 'calcule' && resultat.margeInsuffisante && (
         <p className="text-xs font-medium text-due">Marge sous l’objectif : le minimum s’applique.</p>
       )}
@@ -94,7 +87,7 @@ function CalculDossier({ modele, bareme, pointage, indisponible, chargement, vit
     </div>
     {ttc !== null && <div className="space-y-1">
       <Label htmlFor={id} className="text-xs">Prix d’achat réel HT (facultatif pour estimer)</Label>
-      <Input id={id} inputMode="decimal" value={cout} onChange={e => setCout(e.target.value)}
+      <Input id={id} inputMode="decimal" disabled={disabled} value={cout} onChange={e => setCout(e.target.value)}
         placeholder={modele.reference_achat_ht ? `Repère : ${afficherEuros(modele.reference_achat_ht)}` : 'Ex. 130,50'} />
       <p className="text-xs text-muted-foreground">Pour ce calcul uniquement. L’offre enregistrée sur la fiche ne change pas.</p>
     </div>}

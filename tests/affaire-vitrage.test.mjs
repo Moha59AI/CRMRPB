@@ -63,8 +63,8 @@ test('Leads et la fiche client rendent le parcours de l affaire visible et modif
 
   assert.match(overview, /sm:grid-cols-2/);
   assert.match(overview, /Les champs de saisie restent modifiables/);
-  assert.match(overview, /Adresse d'intervention/);
-  assert.match(overview, /Assurance et offre/);
+  assert.match(overview, /Adresse d’intervention/);
+  assert.match(overview, /Véhicule et assurance/);
   assert.match(client, /function AffairesVitrageClient/);
   assert.match(client, /Une ligne par demande, du lead jusqu’à la finance/);
   assert.match(client, /fetchAffairesByContactId/);

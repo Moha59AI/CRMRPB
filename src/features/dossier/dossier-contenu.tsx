@@ -62,12 +62,13 @@ interface DossierContenuProps {
   enregistrement: boolean;
   onVoirHistorique: () => void;
   peutGererRendezVous: boolean;
-  onPlanifierRendezVous: () => void;
+  onVoirRendezVous: () => void;
+  onVoirDocuments: () => void;
 }
 
 export function DossierContenu({
   lead, profiles, onglet, onUpdate, enregistrement, onVoirHistorique,
-  peutGererRendezVous, onPlanifierRendezVous,
+  peutGererRendezVous, onVoirRendezVous, onVoirDocuments,
 }: DossierContenuProps) {
   const queryClient = useQueryClient();
   const { actorProfile, impersonation } = useAuth();
@@ -178,6 +179,12 @@ export function DossierContenu({
     );
   }
 
+  if (onglet === 'rdv') {
+    return peutGererRendezVous
+      ? <div className="mx-auto max-w-3xl"><RendezVousFichePanel key={lead.id} leadId={lead.id} /></div>
+      : <OngletAVenir onglet={onglet} />;
+  }
+
   if (onglet === 'assurance') {
     return (
       <div className="mx-auto max-w-3xl">
@@ -212,24 +219,22 @@ export function DossierContenu({
 
   return (
     <>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
-      {/* Colonne principale */}
-      <div className="min-w-0 space-y-6">
+      <div className="space-y-4">
         {doublon && doublon.type !== 'aucun' && <BandeauDoublon analyse={doublon} />}
-
-        <ProchaineAction lead={lead} />
-
-        {peutGererRendezVous && (
-          <RendezVousFichePanel key={lead.id} leadId={lead.id} onPlanifier={onPlanifierRendezVous} />
-        )}
-
+        <ProchaineAction lead={lead} onVoirDocuments={onVoirDocuments} />
         <LeadOverviewSummary
           lead={lead}
           onifyCase={onifyCase}
           onUpdate={onUpdate}
           disabled={enregistrement}
+          rendezVous={peutGererRendezVous
+            ? <RendezVousFichePanel key={lead.id} leadId={lead.id} onVoirRendezVous={onVoirRendezVous} />
+            : undefined}
         />
+      </div>
 
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(17rem,2fr)]">
+      <div className="min-w-0 space-y-6">
         <LeadTasksPanel
           lead={lead}
           profiles={profiles}
@@ -362,23 +367,26 @@ function BandeauDoublon({ analyse }: { analyse: AnalyseDoublon }) {
   );
 }
 
-function ProchaineAction({ lead }: { lead: Lead }) {
+function ProchaineAction({ lead, onVoirDocuments }: { lead: Lead; onVoirDocuments: () => void }) {
   const quand = lead.next_action_at ? new Date(lead.next_action_at) : null;
   const enRetard = quand ? quand < new Date() : false;
+  const attendDocuments = lead.status === 'documents_requested';
 
   return (
     <div className={cn(
-      'rounded-xl border px-4 py-3',
-      enRetard ? 'border-urgent/30 bg-urgent-soft' : 'border-border bg-muted/40'
+      'flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2.5 sm:px-4',
+      enRetard ? 'border-urgent/30 bg-urgent-soft' : 'border-primary/20 bg-primary/5',
     )}>
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Prochaine action
-      </p>
-      <p className={cn('mt-1 text-sm font-medium', enRetard ? 'text-urgent' : 'text-foreground')}>
-        {quand
-          ? `${enRetard ? 'En retard depuis le' : 'Prévue le'} ${formatDateTime(lead.next_action_at)}`
-          : 'Aucune date fixée — le délai du statut s’applique'}
-      </p>
+      <div className="min-w-0">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">À faire</p>
+        <p className={cn('mt-0.5 text-sm font-medium', enRetard ? 'text-urgent' : 'text-foreground')}>
+          {attendDocuments ? 'Vérifier les documents du client'
+            : quand ? `${enRetard ? 'Relance en retard depuis le' : 'Relance prévue le'} ${formatDateTime(lead.next_action_at)}`
+            : 'Aucune action datée'}
+        </p>
+        {attendDocuments && quand && <p className="text-xs text-muted-foreground">Relance : {formatDateTime(lead.next_action_at)}</p>}
+      </div>
+      {attendDocuments && <Button type="button" size="sm" variant="outline" onClick={onVoirDocuments}>Voir les documents</Button>}
     </div>
   );
 }

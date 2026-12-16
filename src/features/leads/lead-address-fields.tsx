@@ -16,24 +16,35 @@ interface LeadAddressFieldsProps {
   value: ValeurAdresseLead;
   onUpdate: (updates: Partial<ValeurAdresseLead>) => void;
   disabled?: boolean;
+  compact?: boolean;
 }
 
 export function LeadAddressFields({
-  idPrefix, value, onUpdate, disabled,
+  idPrefix, value, onUpdate, disabled, compact = false,
 }: LeadAddressFieldsProps) {
   const [recherche, setRecherche] = useState(
     [value.address, value.postal_code, value.city].filter(Boolean).join(' '),
   );
   const [communes, setCommunes] = useState<CommuneCodePostal[]>([]);
   const [chargementVille, setChargementVille] = useState(false);
+  const rueSaisie = useRef<string | null>(null);
   const updateRef = useRef(onUpdate);
   updateRef.current = onUpdate;
 
   useEffect(() => {
+    rueSaisie.current = null;
     setRecherche([value.address, value.postal_code, value.city].filter(Boolean).join(' '));
     // On réinitialise la saisie seulement quand la fiche/adresse change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idPrefix]);
+
+  // Un changement externe (annulation du brouillon ou autofill) doit restaurer
+  // le texte à l’écran, mais pas réécrire notre propre frappe.
+  useEffect(() => {
+    if (rueSaisie.current === value.address) return;
+    rueSaisie.current = value.address;
+    setRecherche([value.address, value.postal_code, value.city].filter(Boolean).join(' '));
+  }, [value.address, value.postal_code, value.city]);
 
   useEffect(() => {
     const cp = value.postal_code?.replace(/\D/g, '').slice(0, 5) ?? '';
@@ -95,31 +106,8 @@ export function LeadAddressFields({
     });
   };
 
-  return (
-    <div className="space-y-3">
-      <ChampAdresse
-        id={`${idPrefix}-address`}
-        label="Adresse"
-        valeur={recherche}
-        onValeurChange={(texte) => {
-          setRecherche(texte);
-          onUpdate({
-            address: texte,
-            citycode: null,
-            latitude: null,
-            longitude: null,
-            geo_precision: null,
-          });
-        }}
-        onChoisir={(adresse) => {
-          setRecherche([adresse.address, adresse.postal_code, adresse.city].filter(Boolean).join(' '));
-          onUpdate(adresse);
-        }}
-        placeholder="Numéro et nom de rue…"
-        desactive={disabled}
-      />
-
-      <div className="grid gap-3 sm:grid-cols-[140px_minmax(0,1fr)]">
+  const communeFields = (
+    <div className="grid gap-3 sm:grid-cols-[140px_minmax(0,1fr)]">
         <div className="space-y-1.5">
           <Label htmlFor={`${idPrefix}-postal-code`}>Code postal</Label>
           <div className="relative">
@@ -177,6 +165,38 @@ export function LeadAddressFields({
           )}
         </div>
       </div>
+  );
+
+  return (
+    <div className="space-y-3">
+      <ChampAdresse
+        id={`${idPrefix}-address`}
+        label="Adresse"
+        valeur={recherche}
+        onValeurChange={(texte) => {
+          rueSaisie.current = texte;
+          setRecherche(texte);
+          onUpdate({
+            address: texte,
+            citycode: null,
+            latitude: null,
+            longitude: null,
+            geo_precision: null,
+          });
+        }}
+        onChoisir={(adresse) => {
+          rueSaisie.current = adresse.address;
+          setRecherche([adresse.address, adresse.postal_code, adresse.city].filter(Boolean).join(' '));
+          onUpdate(adresse);
+        }}
+        placeholder="Numéro et nom de rue…"
+        desactive={disabled}
+      />
+
+      {compact ? <details className="text-xs text-muted-foreground">
+        <summary className="cursor-pointer">Code postal et ville{value.postal_code || value.city ? ` · ${[value.postal_code, value.city].filter(Boolean).join(' ')}` : ''}</summary>
+        <div className="mt-2">{communeFields}</div>
+      </details> : communeFields}
     </div>
   );
 }
