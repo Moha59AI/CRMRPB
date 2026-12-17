@@ -9,6 +9,7 @@ import { lienItineraire } from '@/services/adresse-service';
 import { LIBELLE_VITRAGE } from '@/features/leads/lead-shared';
 import { LeadAddressFields, type ValeurAdresseLead } from '@/features/leads/lead-address-fields';
 import { ChampAssureur } from '@/features/leads/champ-assureur';
+import { LeadReferrerField } from '@/features/leads/lead-referrer-field';
 import { OffreDossier } from '@/features/offres/offre-dossier';
 import { useCatalogueOffres } from '@/features/offres/offres-service';
 import { ModeleOffreEditor } from '@/features/offres/modele-offre-editor';
@@ -37,6 +38,12 @@ export function LeadOverviewSummary({ lead, onifyCase, onUpdate, disabled, rende
     <div className="min-w-0 space-y-4">
       <BlocSaisie numero={1} titre="Coordonnées du client" manquants={manquantsClient}>
         <ContactEditor {...champs} />
+        {lead.acquisition_source === 'referral' && (
+          <div className="mt-3">
+            <LeadReferrerField id={`resume-${lead.id}-parrain`} value={lead.referrer_lead_id ?? null}
+              excludeLeadId={lead.id} disabled={disabled} onChange={(value) => onUpdate({ referrer_lead_id: value })} />
+          </div>
+        )}
       </BlocSaisie>
       <BlocSaisie numero={2} titre="Véhicule et assurance" manquants={manquantsVehicule}>
         <div className="grid items-start gap-3 sm:grid-cols-2">

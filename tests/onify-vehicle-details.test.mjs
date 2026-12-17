@@ -237,6 +237,7 @@ const { LeadOverviewSummary } = charger(summaryJs, {
   '@/services/adresse-service': { lienItineraire: () => null },
   '@/features/leads/lead-shared': { LIBELLE_VITRAGE: { windshield: 'Pare-brise' } },
   '@/features/leads/lead-address-fields': { LeadAddressFields: ({idPrefix}) => createElement('label', { htmlFor: idPrefix }, 'Adresse') },
+  '@/features/leads/lead-referrer-field': { LeadReferrerField: ({ value }) => createElement('label', null, `Parrain ou marraine : ${value ?? 'non renseigné'}`) },
   '@/features/leads/champ-assureur': { ChampAssureur: ({id}) => createElement('label', { htmlFor: id }, 'Assureur') },
   '@/features/offres/offre-dossier': { OffreDossier: ({ complement }) => createElement('div', null, complement) },
   '@/features/offres/modele-offre-editor': { ModeleOffreEditor: ({ lead }) => createElement('div', null,
@@ -305,4 +306,10 @@ test('la saisie reste directe et place toutes les coordonnées avant le véhicul
   assert.equal((html.match(/>Cadeau \/ offre annoncé au client</g) ?? []).length, 1);
   assert.match(html, /Une seule sauvegarde pour la fiche/);
   assert.deepEqual(updates, []);
+});
+
+test('le parrain se voit dans la fiche après la création et pas pour une autre source', () => {
+  const referral = resumeAffiche({ acquisition_source: 'referral', referrer_lead_id: 'parrain-test' }).html;
+  assert.match(referral, /Parrain ou marraine : parrain-test/);
+  assert.doesNotMatch(resumeAffiche({ acquisition_source: 'google' }).html, /Parrain ou marraine/);
 });

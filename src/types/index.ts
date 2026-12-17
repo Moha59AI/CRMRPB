@@ -126,6 +126,7 @@ export interface Lead {
   source: LeadSource;
   /** Canal commercial, distinct du mode d’entrée technique. */
   acquisition_source?: AcquisitionSource | null;
+  referrer_lead_id?: string | null;
   status: LeadStatus;
   assigned_user_id: string | null;
   campaign_name: string | null;

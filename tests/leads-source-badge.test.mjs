@@ -25,7 +25,7 @@ test('la création exige un canal choisi, tout en conservant l’entrée manuell
   assert.ok(dialog.indexOf('id="new-lead-source"') < dialog.indexOf('{/* Vehicle */}'));
   assert.match(dialog, /acquisition_source: '' as AcquisitionSource/);
   assert.match(dialog, /!form.acquisition_source/);
-  assert.match(dialog, /createLead\(\{ \.\.\.form, source: 'manual', acquisition_source: form\.acquisition_source \}\)/);
+  assert.match(dialog, /createLead\(\{\s*\.\.\.form,\s*source: 'manual',\s*acquisition_source: form\.acquisition_source,/);
 });
 
 test('le tableau reserve une vraie largeur aux informations de traitement', async () => {

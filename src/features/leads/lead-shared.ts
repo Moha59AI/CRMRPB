@@ -408,5 +408,6 @@ export const LIBELLE_CHAMP_LEAD: Partial<Record<keyof Lead, string>> = {
   offer: 'Offre',
   status: 'Statut',
   assigned_user_id: 'Conseiller',
+  referrer_lead_id: 'Parrain ou marraine',
   advisor_notes: 'Notes',
 };
