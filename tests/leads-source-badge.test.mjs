@@ -52,7 +52,7 @@ test('la source reste visible dans toutes les vues de leads', async () => {
 });
 
 test('la migration marque uniquement les événements de formulaires du site comme Google Ads', async () => {
-  const sql = await read('supabase/migrations/20261217142815_lead_acquisition_source.sql');
+  const sql = await read('supabase/migrations/20261217143024_lead_acquisition_source.sql');
   assert.match(sql, /new\.acquisition_source is null/);
   assert.match(sql, /new\.source = 'webhook'/);
   assert.match(sql, /new\.raw_payload ->> 'source' = 'site_web'/);
