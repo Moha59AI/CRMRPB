@@ -10,9 +10,9 @@ export interface LeadPrioritaire {
 }
 export interface RendezVousCommercial {
   onify_id: string; lead_id: string | null; nom: string; vehicule: string; source: AcquisitionSource;
-  start_time: string; booked_on: string; advisor_id: string | null; par_defaut: boolean; pose_on: string | null;
+  start_time: string; booked_on: string; advisor_id: string | null; par_defaut: boolean; pose_on: string | null; facture_le?: string;
 }
-export interface IndicateursCommerciaux { recus: number; joints: number; poses: number; rdv: RendezVousCommercial[] }
+export interface IndicateursCommerciaux { recus: number; joints: number; poses: number; rdv: RendezVousCommercial[]; factures: RendezVousCommercial[] }
 export interface AccueilCommercialData {
   advisor_par_defaut: string | null; equipe: ObjectifCommercial[]; file: LeadPrioritaire[]; semaine: IndicateursCommerciaux;
   mois: IndicateursCommerciaux; a_attribuer: RendezVousCommercial[];
@@ -20,7 +20,7 @@ export interface AccueilCommercialData {
 export const CLE_COMMERCIALE = ['accueil-commercial'] as const;
 
 export async function fetchAccueilCommercial(advisorId: string | null = null): Promise<AccueilCommercialData> {
-  const { data, error } = await supabase.rpc('accueil_commercial', { p_advisor: advisorId });
+  const { data, error } = await supabase.rpc('accueil_commercial_facture', { p_advisor: advisorId });
   if (error || !data) throw new Error(error?.message ?? 'Accès commercial indisponible');
   return data as AccueilCommercialData;
 }

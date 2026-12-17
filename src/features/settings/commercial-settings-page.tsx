@@ -25,10 +25,10 @@ function ObjectifForm({ conseiller, workspace }: { conseiller: ObjectifCommercia
     onError: messageErreur });
   return <form className="flex flex-wrap items-end gap-3 border-t border-border py-3" onSubmit={(e)=>{e.preventDefault();sauvegarder.mutate();}}>
     <p className="w-full font-medium sm:w-40 sm:self-center">{conseiller.nom || 'Conseiller'}</p>
-    <label className="text-xs text-muted-foreground">RDV par semaine
+    <label className="text-xs text-muted-foreground">RDV facturés par semaine
       <Input type="number" min={1} max={999} required value={semaine||''} onChange={(e)=>setSemaine(Number(e.target.value))} className="mt-1 w-28" />
     </label>
-    <label className="text-xs text-muted-foreground">RDV par mois
+    <label className="text-xs text-muted-foreground">RDV facturés par mois
       <Input type="number" min={1} max={4000} required value={mois||''} onChange={(e)=>setMois(Number(e.target.value))} className="mt-1 w-28" />
     </label>
     <Button size="sm" type="submit" disabled={sauvegarder.isPending || (semaine===conseiller.semaine&&mois===conseiller.mois)}>Enregistrer</Button>
@@ -113,7 +113,7 @@ export function CommercialSettingsPage() {
         <Button size="sm" variant={periode==='mois'?'default':'outline'} onClick={()=>setPeriode('mois')}>Mois</Button>
       </div>
       {cible&&solo.isError ? <EtatErreur titre="Résultats indisponibles" erreur={solo.error} onReessayer={()=>void solo.refetch()} />
-        : report ? <div className="grid gap-5 lg:grid-cols-2"><ResultatsCommerciaux data={report[periode]} /><div><h3 className="mb-2 text-sm font-semibold">RDV comptés</h3><ListeRdvCommerciaux rdv={report[periode].rdv} /></div></div>
+        : report ? <div className="grid gap-5 lg:grid-cols-2"><ResultatsCommerciaux data={report[periode]} /><div><h3 className="mb-2 text-sm font-semibold">RDV facturés</h3><ListeRdvCommerciaux rdv={report[periode].factures} /></div></div>
         : <p className="text-sm text-muted-foreground">Chargement des résultats…</p>}
     </section>
     <section className={panneau}>
