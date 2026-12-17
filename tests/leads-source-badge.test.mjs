@@ -4,16 +4,28 @@ import test from 'node:test';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('Meta et Web Google Ads ont des reperes visuels distincts', async () => {
-  const badge = await read('src/features/leads/source-badge.tsx');
-
-  assert.match(badge, /source === 'google_ads' \|\| source === 'webhook'/);
-  assert.match(badge, /source === 'meta'/);
-  assert.match(badge, /Web · Google Ads/);
-  assert.match(badge, /Meta Lead Ads/);
-  assert.match(badge, /function GoogleMark/);
-  assert.match(badge, /function MetaMark/);
+test('les cinq sources commerciales ont des couleurs distinctes sans assimiler un webhook à une pub', async () => {
+  const [badge, source] = await Promise.all([
+    read('src/features/leads/source-badge.tsx'),
+    read('src/features/leads/acquisition-source.ts'),
+  ]);
+  assert.match(badge, /option.color/);
   assert.match(badge, /whitespace-nowrap/);
+  for (const [label, color] of [
+    ['Google', 'emerald'], ['Google Ads', 'blue'], ['Meta', 'violet'],
+    ['Parrainage', 'amber'], ['Source inconnue', 'gray'],
+  ]) assert.match(source, new RegExp(`label: '${label}'[^]*?dot: 'bg-${color}-`));
+  assert.doesNotMatch(source, /source === 'webhook'/);
+});
+
+test('la création exige un canal choisi, tout en conservant l’entrée manuelle', async () => {
+  const page = await read('src/features/leads/leads-page.tsx');
+  const dialog = page.slice(page.indexOf('function NewLeadDialog'));
+  assert.ok(dialog.indexOf('<LeadAddressFields') < dialog.indexOf('id="new-lead-source"'));
+  assert.ok(dialog.indexOf('id="new-lead-source"') < dialog.indexOf('{/* Vehicle */}'));
+  assert.match(dialog, /acquisition_source: '' as AcquisitionSource/);
+  assert.match(dialog, /!form.acquisition_source/);
+  assert.match(dialog, /createLead\(\{ \.\.\.form, source: 'manual', acquisition_source: form\.acquisition_source \}\)/);
 });
 
 test('le tableau reserve une vraie largeur aux informations de traitement', async () => {
@@ -37,4 +49,13 @@ test('la source reste visible dans toutes les vues de leads', async () => {
     (page.match(/<SourceBadge source=\{lead\.source\}/g) ?? []).length >= 4,
     'le badge source doit etre rendu sur mobile, tableau, kanban et liste compacte',
   );
+});
+
+test('la migration marque uniquement les événements de formulaires du site comme Google Ads', async () => {
+  const sql = await read('supabase/migrations/20261217142815_lead_acquisition_source.sql');
+  assert.match(sql, /new\.acquisition_source is null/);
+  assert.match(sql, /new\.source = 'webhook'/);
+  assert.match(sql, /new\.raw_payload ->> 'source' = 'site_web'/);
+  assert.match(sql, /new\.raw_payload ->> 'event_type' in \('website_booking', 'website_contact'\)/);
+  assert.doesNotMatch(sql, /update public\.leads|new\.source :=/i);
 });

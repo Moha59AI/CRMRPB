@@ -51,7 +51,7 @@ import { cn } from '@/lib/utils';
 import { OUTILS_DEMO_ACTIFS } from '@/config/features';
 import type {
   Lead, Profile,
-  LeadStatus, LeadSource, GlassType,
+  LeadStatus, AcquisitionSource, GlassType,
 } from '@/types';
 
 import {
@@ -63,6 +63,7 @@ import {
 import { leadStageColorStyle, leadStatusColorStyle } from './lead-color-settings';
 import { StatusBadge } from './status-badge';
 import { SourceBadge } from './source-badge';
+import { acquisitionSources, acquisitionSourceOptions, isAcquisitionSource } from './acquisition-source';
 import { BulkLeadActions } from './bulk-lead-actions';
 
 // ============ MAIN PAGE ============
@@ -549,8 +550,11 @@ export function LeadsPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Toutes sources</SelectItem>
-              {sourceSelectOptions.map((s) => (
-                <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
+              {acquisitionSourceOptions.map((value) => (
+                <SelectItem key={value} value={`acquisition:${value}`}>{acquisitionSources[value].label}</SelectItem>
+              ))}
+              {sourceSelectOptions.filter((s) => !isAcquisitionSource(s.value)).map((s) => (
+                <SelectItem key={s.value} value={s.value}>{s.label} (entrée)</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -1006,7 +1010,7 @@ export function ListeMobile({
                 </span>
 
                 <span className="mt-1 flex min-w-0 items-center gap-1.5 overflow-hidden">
-                  <SourceBadge source={lead.source}
+                  <SourceBadge source={lead.source} acquisition={lead.acquisition_source}
                     className="max-w-[7rem] shrink-0 overflow-hidden truncate px-1.5 py-0 text-[9px]"
                   />
                   <OnifyBadge lead={lead} compact />
@@ -1162,7 +1166,7 @@ function LeadsTable({
               {lead.offer || '—'}
             </TableCell>
             <TableCell className="whitespace-nowrap">
-              <SourceBadge source={lead.source} />
+              <SourceBadge source={lead.source} acquisition={lead.acquisition_source} />
             </TableCell>
             <TableCell className="whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
               <DropdownMenu>
@@ -1434,7 +1438,7 @@ export function KanbanCard({
       )}
 
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-        <SourceBadge source={lead.source} />
+        <SourceBadge source={lead.source} acquisition={lead.acquisition_source} />
         <OnifyBadge lead={lead} compact />
         <span
           className={cn(
@@ -1518,7 +1522,7 @@ export function CompactList({
               <span className={cn('w-[130px] shrink-0 truncate text-xs', lead.glass_type ? 'text-muted-foreground' : 'italic text-faint')}>
                 {vitrageLabel(lead)}
               </span>
-              <SourceBadge source={lead.source} className="shrink-0" />
+              <SourceBadge source={lead.source} acquisition={lead.acquisition_source} className="shrink-0" />
               <OnifyBadge lead={lead} compact />
               <StatusBadge status={lead.status} className="shrink-0" />
               <BadgeAttente lead={lead} compact />
@@ -1559,7 +1563,7 @@ function NewLeadDialog({
     vehicle_make: '',
     vehicle_model: '',
     glass_type: null as GlassType | null,
-    source: 'manual' as LeadSource,
+    acquisition_source: '' as AcquisitionSource | '',
     insurance: '',
     offer: '',
   });
@@ -1576,7 +1580,10 @@ function NewLeadDialog({
   });
 
   const createMutation = useMutation({
-    mutationFn: () => createLead(form),
+    mutationFn: () => {
+      if (!isAcquisitionSource(form.acquisition_source)) throw new Error('Choisissez une source ou Source inconnue.');
+      return createLead({ ...form, source: 'manual', acquisition_source: form.acquisition_source });
+    },
     onSuccess: (data) => {
       if (data.error) {
         toast.error(data.error);
@@ -1598,7 +1605,7 @@ function NewLeadDialog({
       citycode: null, latitude: null, longitude: null, geo_precision: null,
       vehicle_registration: '', vehicle_make: '', vehicle_model: '',
       glass_type: null,
-      source: 'manual', insurance: '', offer: '',
+      acquisition_source: '', insurance: '', offer: '',
     });
   };
 
@@ -1686,20 +1693,47 @@ function NewLeadDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground">Source</Label>
+            <Label htmlFor="new-lead-source" className="text-xs font-semibold">Source</Label>
             <Select
-              value={form.source}
-              onValueChange={(v) => setForm({ ...form, source: v as LeadSource })}
+              required
+              value={form.acquisition_source}
+              onValueChange={(value) => {
+                if (isAcquisitionSource(value)) setForm((current) => ({ ...current, acquisition_source: value }));
+              }}
             >
-              <SelectTrigger className="rounded-lg">
-                <SelectValue />
+              <SelectTrigger id="new-lead-source" className="rounded-lg" aria-describedby="new-lead-source-help">
+                <SelectValue placeholder="Choisir une source">
+                  {form.acquisition_source && (
+                    <span className={cn(
+                      'inline-flex items-center gap-2 rounded-full border px-2 py-0.5 text-sm',
+                      acquisitionSources[form.acquisition_source].color,
+                    )}>
+                      <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', acquisitionSources[form.acquisition_source].dot)} />
+                      {acquisitionSources[form.acquisition_source].label}
+                    </span>
+                  )}
+                </SelectValue>
               </SelectTrigger>
-              <SelectContent>
-                {sourceSelectOptions.map((s) => (
-                  <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
-                ))}
+              <SelectContent position="popper" className="max-w-[calc(100vw-2rem)]">
+                {acquisitionSourceOptions.map((value) => {
+                  const option = acquisitionSources[value];
+                  return (
+                    <SelectItem key={value} value={value} textValue={option.label} className="min-h-11">
+                      <span className="flex items-center gap-2">
+                        <span aria-hidden="true" className={cn('size-2.5 shrink-0 rounded-full', option.dot)} />
+                        <span className="flex min-w-0 flex-col">
+                          <span className="font-medium">{option.label}</span>
+                          <span className="text-xs text-muted-foreground">{option.description}</span>
+                        </span>
+                      </span>
+                    </SelectItem>
+                  );
+                })}
               </SelectContent>
             </Select>
+            <p id="new-lead-source-help" className="text-xs text-muted-foreground">
+              Comment nous avez-vous connus ?
+            </p>
           </div>
 
           {/* Vehicle */}
@@ -1782,7 +1816,7 @@ function NewLeadDialog({
           <Button
             className="rounded-full"
             onClick={() => createMutation.mutate()}
-            disabled={createMutation.isPending || (!form.first_name && !form.last_name && !form.phone)}
+            disabled={createMutation.isPending || !form.acquisition_source || (!form.first_name && !form.last_name && !form.phone)}
           >
             {createMutation.isPending ? 'Création...' : 'Créer le lead'}
           </Button>
