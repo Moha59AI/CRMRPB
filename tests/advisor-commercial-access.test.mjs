@@ -54,11 +54,15 @@ test('la navigation du conseiller met les relances au premier plan', async () =>
 test('l accueil conseiller remplace la finance par les priorites commerciales', async () => {
   const page = await read('src/features/today/today-page.tsx');
 
-  assert.match(page, /function AccueilConseiller/);
-  assert.match(page, /label="Appels à faire"/);
-  assert.match(page, /label="Relances en retard"/);
-  assert.match(page, /label="Documents à relancer"/);
-  assert.match(page, /Démarrer mes relances/);
+  const cockpit = await read('src/features/today/commercial-dashboard.tsx');
+  const { cheminAutorise } = await import('../src/config/permissions.ts');
+  assert.match(page, /<CommercialDashboard/);
+  assert.match(cockpit, /À traiter maintenant/);
+  assert.match(cockpit, /Objectif/);
+  assert.match(cockpit, /Mes résultats/);
+  assert.match(cockpit, /Ouvrir toutes les relances/);
+  assert.equal(cheminAutorise('/settings/objectifs-commerciaux', 'advisor'), false);
+  assert.equal(cheminAutorise('/settings/objectifs-commerciaux', 'admin'), true);
   assert.match(page, /enabled: !!profile && !estConseiller/);
   assert.match(page, /estConseiller \? \(/);
 });

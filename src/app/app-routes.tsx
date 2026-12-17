@@ -38,6 +38,7 @@ const SupplierExpensesPage = lazy(() => import('@/features/finance/supplier-expe
 const FinancialConnectionsPage = lazy(() => import('@/features/finance/financial-connections-page').then((m) => ({ default: m.FinancialConnectionsPage })));
 const SupplierRedactionPage = lazy(() => import('@/features/supplier-redaction/supplier-redaction-page').then((m) => ({ default: m.SupplierRedactionPage })));
 const SettingsLayout = lazy(() => import('@/features/settings/settings-layout').then((m) => ({ default: m.SettingsLayout })));
+const CommercialSettingsPage = lazy(() => import('@/features/settings/commercial-settings-page').then((m) => ({ default: m.CommercialSettingsPage })));
 const SettingsPage = lazy(() => import('@/features/settings/settings-page').then((m) => ({ default: m.SettingsPage })));
 const IntegrationsListPage = lazy(() => import('@/features/integrations/integrations-list-page').then((m) => ({ default: m.IntegrationsListPage })));
 const MetaSettingsPage = lazy(() => import('@/features/integrations/meta/meta-settings-page').then((m) => ({ default: m.MetaSettingsPage })));
@@ -174,6 +175,7 @@ export function AppRoutes() {
             <Route path="users" element={charger(<UsersPage />)} />
             <Route path="insurers" element={charger(<InsurersPage />)} />
             <Route path="relances" element={charger(<CadencesPage />)} />
+            <Route path="objectifs-commerciaux" element={charger(<CommercialSettingsPage />)} />
             <Route path="offres" element={charger(<OffresPage />)} />
             <Route path="couleurs-leads" element={charger(<LeadColorsPage />)} />
             <Route path="documents" element={charger(<ClientDocumentSettingsPage />)} />
