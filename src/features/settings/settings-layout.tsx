@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useMatch } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { settingsNavSections } from '@/config/navigation';
 import { cheminAutorise } from '@/config/permissions';
@@ -23,6 +23,7 @@ import { useCatalogueOffres } from '@/features/offres/offres-service';
  */
 export function SettingsLayout() {
   const { profile } = useAuth();
+  const pageOffres = Boolean(useMatch('/settings/offres'));
   const catalogueOffres = useCatalogueOffres(profile?.role === 'admin' && !profile.dans_zone_test ? profile.workspace_id : undefined);
 
   const sections = settingsNavSections
@@ -34,12 +35,17 @@ export function SettingsLayout() {
     .filter((s) => s.items.length > 0);
 
   return (
-    <div className="flex min-h-full flex-col md:flex-row">
+    <div className={cn(
+      'flex flex-col md:flex-row',
+      // La coque du CRM coupe le débordement : le catalogue long a besoin d'une zone verticale bornée.
+      pageOffres ? 'min-h-0 flex-1 overflow-y-auto md:overflow-hidden' : 'min-h-full',
+    )}>
       <nav
         aria-label="Réglages"
         className={cn(
           'crm-settings-nav shrink-0 border-b border-border bg-card/75 md:w-60 md:border-b-0 md:border-r',
           'px-3 py-3 md:py-4',
+          pageOffres && 'md:overflow-y-auto',
         )}
       >
         {sections.map((section) => (
@@ -81,7 +87,10 @@ export function SettingsLayout() {
         ))}
       </nav>
 
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className={cn(
+        'flex min-h-0 min-w-0 flex-col',
+        pageOffres ? 'shrink-0 md:flex-1 md:overflow-y-auto' : 'flex-1',
+      )}>
         <Outlet />
       </div>
     </div>
