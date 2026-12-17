@@ -37,7 +37,7 @@ export function VariantesOffres({ espace, modele, bareme }: { espace: string; mo
               <p className="break-words text-xs text-muted-foreground">{v.options_vitrage || 'Toutes options de cette génération'}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold tabular-nums">{!v.active ? 'Désactivée' : affiche ? afficherEuros(affiche.montant) : 'À vérifier'}</span>
+              <span className="font-semibold tabular-nums">{v.montant === null ? 'À définir' : !v.active ? 'Désactivée' : affiche ? afficherEuros(affiche.montant) : 'À vérifier'}</span>
               <Button type="button" size="sm" variant="ghost" aria-expanded={edition === v.id}
                 aria-label={`Modifier ${v.generation}${v.options_vitrage ? ' · ' + v.options_vitrage : ''}`}
                 onClick={() => setEdition(edition === v.id ? null : v.id)}>{edition === v.id ? 'Fermer' : 'Modifier'}</Button>
@@ -60,7 +60,7 @@ function VarianteForm({ espace, modele, bareme, variantes, initiale, onEnregistr
   const [options, setOptions] = useState(initiale?.options_vitrage ?? '');
   const [montant, setMontant] = useState(String(initiale?.montant ?? ''));
   const [achat, setAchat] = useState(String(initiale?.reference_achat_ht ?? ''));
-  const [active, setActive] = useState(initiale?.active ?? true);
+  const [active, setActive] = useState(initiale?.montant === null ? true : initiale?.active ?? true);
   const [erreur, setErreur] = useState('');
   const mutation = useMutation({
     mutationFn: (saisie: SaisieVariante) => sauverVariante(espace, modele, saisie, initiale?.id),
