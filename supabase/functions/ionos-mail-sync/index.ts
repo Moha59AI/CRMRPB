@@ -215,6 +215,12 @@ async function uidsSansHtml(
     .not('external_id', 'is', null)
     .order('created_at', { ascending: false })
     .limit(MAX_MESSAGES_PER_SYNC * 4);
+  if (error?.code === '57014') {
+    // This optional repair must not block importing newly received email.
+    // No enrichment cursor advances: a later sync can retry these rows.
+    console.warn('IONOS IMAP: enrichissement HTML reporté (requête annulée)');
+    return [];
+  }
   if (error) throw new Error(error.message);
 
   const prefix = `${MAILBOX}:${uidValidity}:`;
