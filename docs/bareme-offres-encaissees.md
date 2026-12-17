@@ -19,3 +19,9 @@ Validation avant déploiement : test de rôles et d’isolation, sélection sur 
 Saisir les premières lettres ou chiffres pour filtrer les propositions, puis choisir une ligne (clic, ou flèches et Entrée). La recherche ne modifie pas le véhicule tant qu'aucune ligne n'est choisie. Une saisie libre reste possible pour la fiche seule, sans créer une offre pour l'équipe.
 
 Un administrateur peut ajouter un modèle et son offre depuis les suggestions. La création insère une ligne dans le barème de l'espace sans remplacer d'offre existante. Le montant saisi est le plafond du modèle et un repère indicatif en l'absence de facture active, distinct des encaissements constatés. Un règlement partiel ou incohérent ne donne toujours pas de plafond définitif. Le formulaire ne change pas les montants encaissés, ne promet rien au client et ne sauvegarde pas la fiche à sa place. L'ajout nécessite la colonne `offre_indicative` de la migration `20261216114500_offre_indicative_modele.sql`.
+
+## Générations et variantes de pare-brise
+
+Appliquer `20261217074000_variantes_offres_vehicules.sql` avant de publier l’interface. Les variantes partent d’une liste vide : aucun montant ni aucune offre existante n’est remplacé. L’administrateur associe une génération/période, les options exactes, le montant et éventuellement un coût d’achat HT à un modèle de son espace. Une variante peut être désactivée sans modifier les dossiers qui s’y réfèrent.
+
+Sur la fiche, choisir explicitement une variante puis enregistrer le brouillon. Une variante non choisie, inactive, inconnue ou d’un autre modèle ne change pas l’offre générale de la famille. Aucun choix n’est inféré des libellés Onify. Avant règlement le montant propre à la variante reste indicatif ; après règlement, il plafonne le résultat, qui reste borné par les encaissements vérifiés, le coût d’achat et le barème général (dont le minimum). Le choix et le barème ne modifient jamais l’offre déjà annoncée.

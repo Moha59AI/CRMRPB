@@ -9,6 +9,8 @@ import { useAuth } from '@/features/auth/auth-context';
 import { afficherEuros, BAREME_VIDE, baremeValide, calculerOffreMax, cleModele, existeModeleOffre, lireMontant, offreDuCatalogue, rechercherModelesOffre, type BaremeOffres, type ModeleOffre } from '@/features/offres/bareme';
 import { ajouterModeleOffre, cleCatalogueOffres, modifierOffreIndicative, sauverBareme, sauverModeleOffre, useCatalogueOffres } from '@/features/offres/offres-service';
 
+import { VariantesOffres } from './variantes-offres';
+
 const CHAMPS: { cle: keyof BaremeOffres; label: string }[] = [
   { cle: 'offre_min', label: 'Offre minimale (€)' },
   { cle: 'reste_min_ht', label: 'Reste minimum après vitrage et offre (€ HT)' },
@@ -56,8 +58,11 @@ function CatalogueTable({ espace, modeles, bareme }: { espace: string; modeles: 
   const [recherche, setRecherche] = useState('');
   const [edition, setEdition] = useState<string | null>(null);
   const [ajout, setAjout] = useState(false);
+  const [variantes, setVariantes] = useState<string | null>(null);
+  const [marque, setMarque] = useState('');
+  const marques = [...new Set(modeles.map(m => m.marque))].sort((a, b) => a.localeCompare(b, 'fr'));
   const visibles = (cleModele(recherche) ? rechercherModelesOffre(modeles, recherche, modeles.length) : modeles)
-    .slice().sort((a, b) => a.marque.localeCompare(b.marque, 'fr', { sensitivity: 'base' })
+    .filter(m => !marque || m.marque === marque).sort((a, b) => a.marque.localeCompare(b.marque, 'fr', { sensitivity: 'base' })
       || a.modele.localeCompare(b.modele, 'fr', { numeric: true, sensitivity: 'base' }));
   return <section className="min-w-0 space-y-4 rounded-xl border bg-card p-3 sm:p-4" aria-labelledby="titre-catalogue-offres">
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -65,19 +70,29 @@ function CatalogueTable({ espace, modeles, bareme }: { espace: string; modeles: 
         <h2 id="titre-catalogue-offres" className="font-semibold">Catalogue des véhicules</h2>
         <p className="text-sm text-muted-foreground">Montants à proposer avant règlement. Le plafond réel est recalculé à partir de l’encaissement confirmé.</p>
       </div>
-      <Button type="button" variant="outline" aria-expanded={ajout} onClick={() => { setAjout(!ajout); setEdition(null); }}>
+      <Button type="button" variant="outline" aria-expanded={ajout} onClick={() => { setAjout(!ajout); setEdition(null); setVariantes(null); }}>
         {ajout ? 'Annuler l’ajout' : 'Ajouter un modèle'}
       </Button>
     </div>
     {ajout && <div className="rounded-lg border p-3">
       <ModeleForm espace={espace} modele={MODELE_VIDE} estNouveau modeles={modeles}
-        bareme={bareme} onSave={() => { setAjout(false); setRecherche(''); }} />
+        bareme={bareme} onSave={() => { setAjout(false); setRecherche(''); setMarque(''); }} />
     </div>}
-    <div className="space-y-1">
-      <Label htmlFor="recherche-offres">Rechercher un véhicule</Label>
-      <Input id="recherche-offres" type="search" value={recherche} placeholder="Ex. Peugeot 208"
-        onChange={event => { setRecherche(event.target.value); setEdition(null); }} />
-      <p className="text-xs text-muted-foreground" role="status">{visibles.length} sur {modeles.length} modèles</p>
+    <div className="grid gap-2 sm:grid-cols-3">
+      <div className="space-y-1">
+        <Label htmlFor="marque-offres">Marque</Label>
+        <select id="marque-offres" value={marque} className="h-10 w-full rounded-md border border-input bg-background px-2 text-sm"
+          onChange={event => { setMarque(event.target.value); setEdition(null); setVariantes(null); }}>
+          <option value="">Toutes les marques</option>
+          {marques.map(m => <option key={m}>{m}</option>)}
+        </select>
+      </div>
+      <div className="space-y-1 sm:col-span-2">
+        <Label htmlFor="recherche-offres">Rechercher un véhicule</Label>
+        <Input id="recherche-offres" type="search" value={recherche} placeholder="Ex. Peugeot 208"
+          onChange={event => { setRecherche(event.target.value); setEdition(null); setVariantes(null); }} />
+        <p className="text-xs text-muted-foreground" role="status">{visibles.length} sur {modeles.length} modèles</p>
+      </div>
     </div>
     <div className="rounded-lg border sm:overflow-x-auto">
       <table className="w-full text-left text-sm">
@@ -108,11 +123,17 @@ function CatalogueTable({ espace, modeles, bareme }: { espace: string; modeles: 
                 <td className="p-2 text-right">
                   <Button type="button" size="sm" variant="outline" aria-expanded={ouverte}
                     aria-label={(ouverte ? 'Fermer ' : 'Modifier ') + m.marque + ' ' + m.modele}
-                    onClick={() => { setEdition(ouverte ? null : id); setAjout(false); }}>
+                    onClick={() => { setEdition(ouverte ? null : id); setAjout(false); setVariantes(null); }}>
                     {ouverte ? 'Fermer' : 'Modifier'}
                   </Button>
+                  <Button type="button" className="mt-1 sm:ml-1 sm:mt-0" size="sm" variant="ghost" aria-expanded={variantes === id}
+                    aria-label={`Variantes ${m.marque} ${m.modele}`}
+                    onClick={() => { setVariantes(variantes === id ? null : id); setEdition(null); setAjout(false); }}>Variantes</Button>
                 </td>
               </tr>
+              {variantes === id && <tr className="border-t bg-muted/20"><td colSpan={3} className="p-3 sm:p-4">
+                <VariantesOffres espace={espace} modele={m} bareme={bareme} />
+              </td></tr>}
               {ouverte && <tr className="border-t bg-muted/20"><td colSpan={3} className="space-y-4 p-3 sm:p-4">
                 <MontantForm key={String(m.offre_indicative)} espace={espace} modele={m} bareme={bareme} />
                 <details>

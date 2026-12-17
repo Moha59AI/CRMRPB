@@ -4,8 +4,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/features/auth/auth-context';
 import type { Lead } from '@/types';
-import { afficherEuros, calculerOffreMax, lireMontant, OFFRES_DU_SITE, offreDuCatalogue, trouverModele, type EncaissementOffre } from './bareme';
+import { afficherEuros, appliquerVariante, calculerOffreMax, lireMontant, OFFRES_DU_SITE, offreDuCatalogue, trouverModele, varianteChoisie, type EncaissementOffre } from './bareme';
 import { rolesOffres, useCatalogueOffres, useEncaissementOffre } from './offres-service';
+import { useVariantesOffre } from './variantes-service';
 
 interface Props {
   lead: Lead;
@@ -18,21 +19,28 @@ export function OffreDossier({ lead, disabled, complement }: Props) {
   const autorise = profile?.workspace_id === lead.workspace_id && rolesOffres.includes(profile.role);
   const catalogue = useCatalogueOffres(lead.workspace_id);
   const vitrageCompatible = lead.glass_type == null || lead.glass_type === 'pare_brise';
-  const modele = trouverModele(catalogue.data?.modeles ?? [], lead.vehicle_make ?? '', lead.vehicle_model ?? '');
+  const famille = trouverModele(catalogue.data?.modeles ?? [], lead.vehicle_make ?? '', lead.vehicle_model ?? '');
+  const variantes = useVariantesOffre(lead.workspace_id, autorise && vitrageCompatible && lead.offer_variant_id ? famille : null);
+  const variante = varianteChoisie(variantes.data ?? [], famille, lead.offer_variant_id);
+  const modele = famille && variante ? appliquerVariante(famille, variante) : famille;
   const factures = useEncaissementOffre(lead.workspace_id, lead.id, autorise && vitrageCompatible && Boolean(catalogue.data?.bareme && modele));
   const bareme = catalogue.data?.bareme;
   const message = catalogue.isError ? 'Barème des offres indisponible.'
     : catalogue.isPending ? 'Chargement du barème des offres…'
     : !bareme ? null
     : !vitrageCompatible ? 'Barème réservé au remplacement de pare-brise.'
+    : modele && lead.offer_variant_id && variantes.isPending ? 'Chargement de l’offre de la variante…'
     : !modele ? 'Sélectionne un modèle du barème dans « Véhicule et assurance » pour afficher le plafond.'
     : null;
 
   return <section className="space-y-3 rounded-xl border border-primary/20 bg-card p-3 sm:p-4" aria-label="Offre commerciale">
     <h2 className="flex items-center gap-2 text-sm font-semibold"><Gift className="h-4 w-4 text-primary" aria-hidden /> Offre commerciale</h2>
     {autorise && message && <p role="status" className="text-xs text-muted-foreground">{message}</p>}
+    {autorise && !message && modele && bareme && vitrageCompatible && (variante
+      ? <p className="text-xs font-medium">Variante : {variante.generation}{variante.options_vitrage ? ' · ' + variante.options_vitrage : ''}</p>
+      : lead.offer_variant_id ? <p className="text-xs text-muted-foreground">Variante non disponible : offre générale du modèle.</p> : null)}
     {autorise && !message && modele && bareme && vitrageCompatible && (
-      <CalculDossier key={JSON.stringify([lead.id, modele.marque, modele.modele])}
+      <CalculDossier key={JSON.stringify([lead.id, modele.marque, modele.modele, variante?.id])}
         modele={modele} bareme={bareme} pointage={factures.data ?? { statut: 'a_verifier' }}
         indisponible={factures.isError || !lead.affaire_id} chargement={factures.isPending}
         vitrageConfirme={lead.glass_type === 'pare_brise'} disabled={disabled} />

@@ -23,6 +23,31 @@ export interface ModeleOffre {
   offre_indicative?: number | null;
 }
 
+export interface VarianteOffre {
+  id: string;
+  marque: string;
+  modele: string;
+  generation: string;
+  options_vitrage: string;
+  montant: number;
+  reference_achat_ht: number | null;
+  active: boolean;
+}
+
+export function varianteChoisie(variantes: VarianteOffre[], modele: ModeleOffre | null, id?: string | null) {
+  return variantes.find(v => id && v.id === id && v.active && v.marque === modele?.marque && v.modele === modele?.modele) ?? null;
+}
+
+export function appliquerVariante(modele: ModeleOffre, variante: VarianteOffre): ModeleOffre {
+  return {
+    ...modele,
+    options_vitrage: variante.options_vitrage,
+    offre_indicative: variante.montant,
+    plafond: variante.montant,
+    reference_achat_ht: variante.reference_achat_ht ?? modele.reference_achat_ht,
+  };
+}
+
 export type EncaissementOffre =
   | { statut: 'absent' | 'en_attente' | 'a_verifier' }
   | { statut: 'solde'; ttc: number; tva: number };

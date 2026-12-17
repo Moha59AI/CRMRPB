@@ -9,8 +9,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useAuth } from '@/features/auth/auth-context';
 import { cn } from '@/lib/utils';
 import type { Lead } from '@/types';
-import { afficherEuros, cleModele, existeModeleOffre, lireMontant, rechercherModelesOffre, type BaremeOffres, type ModeleOffre } from './bareme';
+import { afficherEuros, cleModele, existeModeleOffre, lireMontant, rechercherModelesOffre, trouverModele, varianteChoisie, type BaremeOffres, type ModeleOffre } from './bareme';
 import { ajouterModeleOffre, cleCatalogueOffres, useCatalogueOffres } from './offres-service';
+import { useVariantesOffre } from './variantes-service';
 
 interface Props {
   lead: Lead;
@@ -25,6 +26,11 @@ export function ModeleOffreEditor({ lead, onUpdate, disabled }: Props) {
   const { data } = useCatalogueOffres(lead.workspace_id);
   const modeles = data?.modeles ?? [];
   const bareme = data?.bareme;
+  const famille = trouverModele(modeles, lead.vehicle_make ?? '', lead.vehicle_model ?? '');
+  const vitrageCompatible = lead.glass_type == null || lead.glass_type === 'pare_brise';
+  const variantes = useVariantesOffre(lead.workspace_id, vitrageCompatible ? famille : null);
+  const actives = (variantes.data ?? []).filter(v => v.active);
+  const variante = varianteChoisie(actives, famille, lead.offer_variant_id);
   const peutAjouter = Boolean(!disabled && !impersonation && bareme && profile?.role === 'admin'
     && profile.workspace_id === lead.workspace_id);
   const modeleActuel = [lead.vehicle_make, lead.vehicle_model].filter(Boolean).join(' ');
@@ -35,7 +41,8 @@ export function ModeleOffreEditor({ lead, onUpdate, disabled }: Props) {
   const [creation, setCreation] = useState<{ marque: string; modele: string } | null>(null);
   const resultats = rechercherModelesOffre(modeles, recherche);
   const choisir = ({ marque, modele }: Pick<ModeleOffre, 'marque' | 'modele'>) => {
-    onUpdate({ vehicle_make: marque, vehicle_model: modele });
+    onUpdate({ vehicle_make: marque, vehicle_model: modele,
+      ...(lead.offer_variant_id && (famille?.marque !== marque || famille?.modele !== modele) ? { offer_variant_id: null } : {}) });
     setOuvert(false);
     setSurligne(-1);
     setCreation(null);
@@ -76,12 +83,12 @@ export function ModeleOffreEditor({ lead, onUpdate, disabled }: Props) {
     <div className="space-y-1">
       <Label htmlFor={`${id}-marque`}>Marque</Label>
       <Input id={`${id}-marque`} value={lead.vehicle_make ?? ''} disabled={disabled}
-        onChange={e => onUpdate({ vehicle_make: e.target.value })} />
+        onChange={e => onUpdate({ vehicle_make: e.target.value, ...(lead.offer_variant_id ? { offer_variant_id: null } : {}) })} />
     </div>
     <div className="space-y-1">
       <Label htmlFor={`${id}-modele`}>{libelle}</Label>
       <Input id={`${id}-modele`} value={lead.vehicle_model ?? ''} disabled={disabled}
-        onChange={e => onUpdate({ vehicle_model: e.target.value })} />
+        onChange={e => onUpdate({ vehicle_model: e.target.value, ...(lead.offer_variant_id ? { offer_variant_id: null } : {}) })} />
     </div>
   </div>;
   if (!modeles.length && !peutAjouter) return saisieLibre('Modèle du véhicule');
@@ -113,6 +120,17 @@ export function ModeleOffreEditor({ lead, onUpdate, disabled }: Props) {
         </div>}
       </div>}
     </div>
+    {actives.length > 0 && <div className="space-y-1">
+      <Label htmlFor={id + '-variante'}>Génération et options du pare-brise</Label>
+      <select id={id + '-variante'} disabled={disabled} value={variante?.id ?? ''}
+        className="h-10 w-full rounded-md border border-input bg-background px-2 text-sm"
+        onChange={event => onUpdate({ offer_variant_id: event.target.value || null })}>
+        <option value="">Non précisées · offre générale</option>
+        {actives.map(v => <option key={v.id} value={v.id}>
+          {v.generation}{v.options_vitrage ? ' · ' + v.options_vitrage : ' · toutes options'}
+        </option>)}
+      </select>
+    </div>}
     <details className="text-xs">
       <summary className="cursor-pointer text-muted-foreground">Saisir marque ou modèle sans créer d’offre</summary>
       <div className="mt-2">{saisieLibre('Modèle saisi')}</div>

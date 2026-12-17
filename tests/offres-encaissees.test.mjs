@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = await readFile(new URL('../src/features/offres/bareme.ts', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } });
-const { calculerOffreMax: offre, lireEncaissement: lire, trouverModele, rechercherModelesOffre, existeModeleOffre, offreIndicativeAvantReglement, offreDuCatalogue, baremeValide, lireMontant } = await import(
+const { calculerOffreMax: offre, lireEncaissement: lire, trouverModele, rechercherModelesOffre, existeModeleOffre, offreIndicativeAvantReglement, offreDuCatalogue, varianteChoisie, appliquerVariante, baremeValide, lireMontant } = await import(
   'data:text/javascript;base64,' + Buffer.from(outputText).toString('base64')
 );
 // Valeurs fictives ; le barème réel ne fait pas partie du dépôt.
@@ -142,4 +142,23 @@ test('le catalogue dispose d’un défilement dans la coque du CRM sans défilem
   assert.match(layout, /pageOffres \? 'shrink-0 md:flex-1 md:overflow-y-auto'/);
   const page = await readFile(new URL('../src/features/settings/offres-page.tsx', import.meta.url), 'utf8');
   assert.match(page, /rounded-lg border sm:overflow-x-auto/);
+});
+
+test('une variante choisie s’applique sans deviner le véhicule ni remplacer l’offre générale', () => {
+  const parent = { marque:'Peugeot', modele:'208', reference_achat_ht:80, reference_encaissee_ttc:980, plafond:160, offre_indicative:160 };
+  const avecCamera = { id:'camera', active:true, marque:'Peugeot', modele:'208', generation:'II', options_vitrage:'Avec caméra', montant:185, reference_achat_ht:110 };
+  const inactive = { ...avecCamera, id:'archive', active:false };
+  const autre = { ...avecCamera, id:'autre', modele:'2008' };
+  const catalogue = [avecCamera,inactive,autre];
+  assert.equal(varianteChoisie(catalogue,parent,undefined),null);
+  assert.equal(varianteChoisie(catalogue,parent,'archive'),null);
+  assert.equal(varianteChoisie(catalogue,parent,'autre'),null);
+  const choisie = varianteChoisie(catalogue,parent,'camera');
+  assert.equal(choisie,avecCamera);
+  const effective = appliquerVariante(parent,choisie);
+  assert.equal(offreDuCatalogue(effective,r).montant,185);
+  assert.equal(effective.reference_achat_ht,110);
+  assert.equal(offreDuCatalogue(parent,r).montant,160);
+  assert.equal(offre(r,801,110,20,effective.plafond).montant,150);
+  assert.equal(offre(r,1100,110,20,effective.plafond).montant,180);
 });
