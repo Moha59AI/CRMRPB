@@ -814,7 +814,12 @@ export function TodayPage() {
   const dateLongue = maintenant.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
-    <div className="gutter-x gutter-y space-y-5">
+    <div
+      className="defilement-contenu min-h-0 flex-1 overflow-y-auto gutter-x gutter-y space-y-5"
+      role="region"
+      aria-label="Contenu du tableau de bord"
+      tabIndex={0}
+    >
       <ModuleHero
         icon={LayoutDashboard}
         eyebrow={estConseiller ? 'Commercial · Mes leads & objectifs' : 'Quotidien · Vue d’ensemble'}
