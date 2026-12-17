@@ -44,6 +44,7 @@ export const ROLES_PAR_CHEMIN: Record<string, UserRole[]> = {
   '/settings/webhooks': ['admin'],
   '/settings/insurers': ['admin', 'manager'],
   '/settings/relances': ['admin', 'manager'],
+  '/settings/objectifs-commerciaux': ['admin'],
   '/settings/offres': ['admin'],
   '/settings/couleurs-leads': ['admin', 'manager'],
   '/settings/documents': ['admin', 'manager'],

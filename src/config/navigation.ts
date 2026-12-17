@@ -26,6 +26,7 @@ import {
   ListTodo,
   GraduationCap,
   Gift,
+  Target,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -255,6 +256,12 @@ export const settingsNavSections: NavSection[] = [
         path: '/settings/relances',
         icon: BellRing,
         description: 'Quand un lead revient dans la file, et quand il en sort',
+      },
+      {
+        label: 'Objectifs commerciaux',
+        path: '/settings/objectifs-commerciaux',
+        icon: Target,
+        description: 'Objectifs, résultats et attribution des rendez-vous',
       },
       {
         label: 'Offres commerciales',
