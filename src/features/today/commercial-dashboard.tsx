@@ -31,7 +31,7 @@ export function ListeRdvCommerciaux({ rdv }: { rdv: RendezVousCommercial[] }) {
       <div className="min-w-0">
         {r.lead_id ? <Link to={lienRdvCommerce(r)} className="block truncate text-sm font-medium underline-offset-2 hover:underline">{r.nom || `Dossier ${r.onify_id}`}</Link>
           : <a href={lienRdvCommerce(r)} target="_blank" rel="noreferrer" className="block truncate text-sm font-medium underline-offset-2 hover:underline">{r.nom || `Dossier ${r.onify_id}`}</a>}
-        <p className="text-xs text-muted-foreground">{r.vehicule || 'Véhicule non renseigné'} · Pris le {dateRdv(`${r.booked_on}T12:00:00Z`)}{r.par_defaut && ' · Attribué par défaut'}</p>
+        <p className="text-xs text-muted-foreground">{r.vehicule || 'Véhicule non renseigné'} · {r.facture_le ? 'Facturé le' : 'Pris le'} {dateRdv(`${r.facture_le ?? r.booked_on}T12:00:00Z`)}{r.par_defaut && ' · Attribué par défaut'}</p>
       </div>
       <SourceBadge source="manual" acquisition={r.source} />
     </li>)}
@@ -79,7 +79,7 @@ function CarteLead({ lead }: { lead: LeadPrioritaire }) {
 }
 
 export function ResultatsCommerciaux({ data }: { data: IndicateursCommerciaux }) {
-  const stats = [['Leads reçus', data.recus], ['Joints confirmés', data.joints], ['RDV pris', data.rdv.length], ['Poses confirmées', data.poses]] as const;
+  const stats = [['Leads reçus', data.recus], ['Joints confirmés', data.joints], ['RDV pris', data.rdv.length], ['Poses confirmées', data.poses], ['RDV facturés', data.factures.length]] as const;
   const max = Math.max(1, ...stats.map(([, value]) => value));
   return <div className="space-y-4">
     <ul className="space-y-3">
@@ -121,13 +121,13 @@ export function CommercialDashboard({ advisorId }: { advisorId: string }) {
   return <div className="space-y-4">
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
       {(['semaine','mois'] as const).map((p) => {
-        const n = d[p].rdv.length;
+        const n = d[p].factures.length;
         const max = obj?.[p] ?? (p==='semaine'?17:68);
         return <button type="button" key={p} aria-expanded={detail===p} onClick={() => setDetail(detail===p?null:p)}
           className={cn(panneau,'text-left transition-colors hover:border-primary focus-visible:ring-2 focus-visible:ring-ring p-3 sm:p-4')}>
           <span className="flex items-center gap-1.5 text-xs font-semibold uppercase text-muted-foreground"><Target className="size-4 text-primary" aria-hidden /> Objectif {p}</span>
           <span className="mt-2 block text-2xl font-bold tabular-nums sm:text-3xl">{n} <span className="text-muted-foreground">/ {max}</span></span>
-          <span className="mt-1 block text-xs text-muted-foreground">{n>=max?'Objectif atteint':`${max-n} RDV à prendre`}</span>
+          <span className="mt-1 block text-xs text-muted-foreground">{n>=max?'Objectif atteint':`${max-n} RDV à facturer`}</span>
           <span className="mt-3 block h-2 overflow-hidden rounded-full bg-muted" aria-hidden><span className="block h-full rounded-full bg-primary" style={{ width: `${Math.min(100,n*100/max)}%` }} /></span>
         </button>;
       })}
@@ -139,10 +139,10 @@ export function CommercialDashboard({ advisorId }: { advisorId: string }) {
         </Link> : <p className="mt-3 text-sm text-muted-foreground">Aucun rappel arrivé à échéance.</p>}
       </div>
     </div>
-    {detail && <section className={panneau} aria-label="Rendez-vous comptés">
-      <h2 className="mb-2 flex items-center gap-2 font-semibold"><CalendarCheck className="size-4" aria-hidden /> RDV comptés · {detail==='semaine'?'cette semaine':'ce mois'}</h2>
-      <ListeRdvCommerciaux rdv={d[detail].rdv} />
-      <p className="mt-2 text-xs text-muted-foreground">RDV Onify non annulés. Un report ne compte pas deux fois. Une attribution explicite prime sur le conseiller par défaut.</p>
+    {detail && <section className={panneau} aria-label="Rendez-vous facturés">
+      <h2 className="mb-2 flex items-center gap-2 font-semibold"><CalendarCheck className="size-4" aria-hidden /> RDV facturés · {detail==='semaine'?'cette semaine':'ce mois'}</h2>
+      <ListeRdvCommerciaux rdv={d[detail].factures} />
+      <p className="mt-2 text-xs text-muted-foreground">Seule la première facture émise compte, à sa date de facturation. Les brouillons et les avoirs ne comptent pas.</p>
     </section>}
     <div className="flex gap-2 xl:hidden" aria-label="Vues commerciales">
       <Button variant={mobile==='priorites'?'default':'outline'} aria-pressed={mobile==='priorites'} onClick={() => setMobile('priorites')}>À traiter · {total}</Button>
