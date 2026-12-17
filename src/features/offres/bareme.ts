@@ -29,16 +29,17 @@ export interface VarianteOffre {
   modele: string;
   generation: string;
   options_vitrage: string;
-  montant: number;
+  montant: number | null;
   reference_achat_ht: number | null;
   active: boolean;
 }
 
 export function varianteChoisie(variantes: VarianteOffre[], modele: ModeleOffre | null, id?: string | null) {
-  return variantes.find(v => id && v.id === id && v.active && v.marque === modele?.marque && v.modele === modele?.modele) ?? null;
+  return variantes.find(v => id && v.id === id && v.active && v.montant !== null && v.marque === modele?.marque && v.modele === modele?.modele) ?? null;
 }
 
 export function appliquerVariante(modele: ModeleOffre, variante: VarianteOffre): ModeleOffre {
+  if (!variante.active || variante.montant === null) return modele;
   return {
     ...modele,
     options_vitrage: variante.options_vitrage,

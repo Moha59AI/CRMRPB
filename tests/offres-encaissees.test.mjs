@@ -149,7 +149,10 @@ test('une variante choisie s’applique sans deviner le véhicule ni remplacer l
   const avecCamera = { id:'camera', active:true, marque:'Peugeot', modele:'208', generation:'II', options_vitrage:'Avec caméra', montant:185, reference_achat_ht:110 };
   const inactive = { ...avecCamera, id:'archive', active:false };
   const autre = { ...avecCamera, id:'autre', modele:'2008' };
-  const catalogue = [avecCamera,inactive,autre];
+  const importee = { ...avecCamera, id:'importee', active:false, montant:null };
+  const catalogue = [avecCamera,inactive,autre,importee];
+  assert.equal(varianteChoisie(catalogue,parent,'importee'),null);
+  assert.equal(appliquerVariante(parent,importee),parent);
   assert.equal(varianteChoisie(catalogue,parent,undefined),null);
   assert.equal(varianteChoisie(catalogue,parent,'archive'),null);
   assert.equal(varianteChoisie(catalogue,parent,'autre'),null);
