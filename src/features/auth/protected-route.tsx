@@ -1,6 +1,7 @@
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { type ReactNode } from 'react';
 import { useAuth } from '@/features/auth/auth-context';
+import { Button } from '@/components/ui/button';
 import { FullPageLoader } from '@/components/FullPageLoader';
 import { cheminAutorise, accueilDuRole } from '@/config/permissions';
 
@@ -19,12 +20,15 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
       <div className="flex min-h-screen items-center justify-center bg-background p-8">
         <div className="max-w-md text-center">
           <h1 className="mb-2 text-xl font-semibold text-foreground">
-            Aucun acces associe a ce compte
+            Accès au CRM indisponible pour ce compte
           </h1>
           <p className="text-sm text-muted-foreground">
-            Votre compte existe, mais il n'est rattache a aucun espace de travail.
-            Demandez une invitation a votre administrateur.
+            Si vous avez utilisé une autre adresse, reconnectez-vous avec votre compte professionnel.
+            Si le problème persiste, contactez votre administrateur.
           </p>
+          <Button asChild size="lg" className="mt-6">
+            <Link to="/login" replace>Revenir à la connexion</Link>
+          </Button>
         </div>
       </div>
     );
