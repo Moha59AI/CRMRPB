@@ -33,6 +33,14 @@ export function RendezVousFichePanel({ leadId, onVoirRendezVous }: {
     },
   });
   const rdvSuivant = rdvs.data?.find((rdv) => Date.parse(rdv.start_time) >= Date.now());
+  const caseAtelier = (rdv: RendezVousFiche, id: string, decritPar: string) => (
+    <div className="flex min-h-9 items-center gap-2">
+      <Checkbox id={id} checked={rdv.at_workshop === true} disabled={enregistrer.isPending}
+        aria-describedby={decritPar}
+        onCheckedChange={(checked) => enregistrer.mutate({ id: rdv.id, atelier: checked === true })} />
+      <Label htmlFor={id} className="cursor-pointer py-2">RDV en atelier</Label>
+    </div>
+  );
   return (
     <section className="space-y-3 rounded-xl border border-border bg-card p-3 sm:p-4" aria-label="Rendez-vous d’intervention">
       <div className="flex items-center justify-between gap-2">
@@ -52,16 +60,21 @@ export function RendezVousFichePanel({ leadId, onVoirRendezVous }: {
         <EtatErreur titre="Rendez-vous indisponibles" erreur={rdvs.error} onReessayer={() => void rdvs.refetch()} />
       ) : onVoirRendezVous ? (
         <div className="space-y-2">
-          {rdvSuivant ? <div>
-            <p className="text-sm font-semibold">{format(new Date(rdvSuivant.start_time), "EEEE d MMMM 'à' HH:mm", { locale: fr })}</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {LIBELLE_STATUT_RDV[rdvSuivant.status]}{rdvSuivant.at_workshop
-                ? <span className="ml-1.5 rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-900">Atelier</span> : null}
-            </p>
-            {typeof rdvSuivant.glass_ordered === 'boolean' &&
+          {rdvSuivant ? <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+            <div className="min-w-0">
+              <p id={`fiche-prochain-rdv-${rdvSuivant.id}-date`} className="text-sm font-semibold">
+                {format(new Date(rdvSuivant.start_time), "EEEE d MMMM 'à' HH:mm", { locale: fr })}
+              </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {rdvSuivant.glass_ordered ? 'Pare-brise commandé' : 'Pare-brise non marqué comme commandé'}
-              </p>}
+                {LIBELLE_STATUT_RDV[rdvSuivant.status]}{rdvSuivant.at_workshop
+                  ? <span className="ml-1.5 rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-900">Atelier</span> : null}
+              </p>
+              {typeof rdvSuivant.glass_ordered === 'boolean' &&
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {rdvSuivant.glass_ordered ? 'Pare-brise commandé' : 'Pare-brise non marqué comme commandé'}
+                </p>}
+            </div>
+            {caseAtelier(rdvSuivant, `fiche-prochain-rdv-${rdvSuivant.id}-atelier`, `fiche-prochain-rdv-${rdvSuivant.id}-date`)}
           </div> : <p className="text-xs text-muted-foreground">Pas de prochain rendez-vous dans le planning.</p>}
           <Button type="button" size="sm" variant="outline" onClick={onVoirRendezVous}>Voir les rendez-vous</Button>
         </div>
@@ -79,12 +92,7 @@ export function RendezVousFichePanel({ leadId, onVoirRendezVous }: {
                     {rdv.title} · {LIBELLE_STATUT_RDV[rdv.status]}
                   </p>
                 </div>
-                <div className="flex min-h-9 items-center gap-2">
-                  <Checkbox id={idCase} checked={rdv.at_workshop === true} disabled={enregistrer.isPending}
-                    aria-describedby={`${idCase}-info`}
-                    onCheckedChange={(checked) => enregistrer.mutate({ id: rdv.id, atelier: checked === true })} />
-                  <Label htmlFor={idCase}>RDV en atelier</Label>
-                </div>
+                {caseAtelier(rdv, idCase, `${idCase}-info`)}
               </li>
             );
           })}
