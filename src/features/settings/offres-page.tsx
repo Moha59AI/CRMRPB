@@ -79,7 +79,7 @@ function CatalogueTable({ espace, modeles, bareme }: { espace: string; modeles: 
         onChange={event => { setRecherche(event.target.value); setEdition(null); }} />
       <p className="text-xs text-muted-foreground" role="status">{visibles.length} sur {modeles.length} modèles</p>
     </div>
-    <div className="overflow-x-auto rounded-lg border">
+    <div className="rounded-lg border sm:overflow-x-auto">
       <table className="w-full text-left text-sm">
         <thead className="bg-muted/50">
           <tr>

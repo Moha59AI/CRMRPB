@@ -134,3 +134,12 @@ test('modifier le montant cible uniquement la ligne et non les dossiers ni les a
   assert.match(miseAJour, /\.single\(\)/);
   assert.match(service, /\.order\('marque'\)\.order\('modele'\)\.range\(/);
 });
+
+test('le catalogue dispose d’un défilement dans la coque du CRM sans défilement imbriqué sur mobile', async () => {
+  const layout = await readFile(new URL('../src/features/settings/settings-layout.tsx', import.meta.url), 'utf8');
+  assert.match(layout, /useMatch\('\/settings\/offres'\)/);
+  assert.match(layout, /pageOffres \? 'min-h-0 flex-1 overflow-y-auto md:overflow-hidden' : 'min-h-full'/);
+  assert.match(layout, /pageOffres \? 'shrink-0 md:flex-1 md:overflow-y-auto'/);
+  const page = await readFile(new URL('../src/features/settings/offres-page.tsx', import.meta.url), 'utf8');
+  assert.match(page, /rounded-lg border sm:overflow-x-auto/);
+});
