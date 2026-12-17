@@ -278,7 +278,7 @@ test('les trois filtres connaissent l’espace de travail', async () => {
 
   // La nature de l'espace arrive avec le profil, pas par une requête
   // séparée dont la réponse suivrait la première décision.
-  assert.match(contexte, /select\('\*, workspaces\(est_zone_test\)'\)/);
+  assert.match(contexte, /select\('\*, workspaces!profiles_workspace_id_fkey\(est_zone_test\)'\)/);
   assert.match(contexte, /dans_zone_test: Boolean\(workspaces\?\.est_zone_test\)/);
 });
 

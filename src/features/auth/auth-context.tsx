@@ -41,7 +41,8 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 async function fetchProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('*, workspaces(est_zone_test)')
+    // Évite les relations indirectes ajoutées par les tables commerciales.
+    .select('*, workspaces!profiles_workspace_id_fkey(est_zone_test)')
     .eq('id', userId)
     .maybeSingle();
 
