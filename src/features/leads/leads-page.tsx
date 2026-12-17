@@ -63,6 +63,7 @@ import {
 import { leadStageColorStyle, leadStatusColorStyle } from './lead-color-settings';
 import { StatusBadge } from './status-badge';
 import { SourceBadge } from './source-badge';
+import { LeadReferrerField } from './lead-referrer-field';
 import { acquisitionSources, acquisitionSourceOptions, isAcquisitionSource } from './acquisition-source';
 import { BulkLeadActions } from './bulk-lead-actions';
 
@@ -1564,6 +1565,7 @@ function NewLeadDialog({
     vehicle_model: '',
     glass_type: null as GlassType | null,
     acquisition_source: '' as AcquisitionSource | '',
+    referrer_lead_id: null as string | null,
     insurance: '',
     offer: '',
   });
@@ -1582,7 +1584,12 @@ function NewLeadDialog({
   const createMutation = useMutation({
     mutationFn: () => {
       if (!isAcquisitionSource(form.acquisition_source)) throw new Error('Choisissez une source ou Source inconnue.');
-      return createLead({ ...form, source: 'manual', acquisition_source: form.acquisition_source });
+      return createLead({
+        ...form,
+        source: 'manual',
+        acquisition_source: form.acquisition_source,
+        referrer_lead_id: form.acquisition_source === 'referral' ? form.referrer_lead_id : null,
+      });
     },
     onSuccess: (data) => {
       if (data.error) {
@@ -1605,7 +1612,7 @@ function NewLeadDialog({
       citycode: null, latitude: null, longitude: null, geo_precision: null,
       vehicle_registration: '', vehicle_make: '', vehicle_model: '',
       glass_type: null,
-      acquisition_source: '', insurance: '', offer: '',
+      acquisition_source: '', referrer_lead_id: null, insurance: '', offer: '',
     });
   };
 
@@ -1698,7 +1705,10 @@ function NewLeadDialog({
               required
               value={form.acquisition_source}
               onValueChange={(value) => {
-                if (isAcquisitionSource(value)) setForm((current) => ({ ...current, acquisition_source: value }));
+                if (isAcquisitionSource(value)) setForm((current) => ({
+                  ...current, acquisition_source: value,
+                  referrer_lead_id: value === 'referral' ? current.referrer_lead_id : null,
+                }));
               }}
             >
               <SelectTrigger id="new-lead-source" className="rounded-lg" aria-describedby="new-lead-source-help">
@@ -1735,6 +1745,12 @@ function NewLeadDialog({
               Comment nous avez-vous connus ?
             </p>
           </div>
+
+          {form.acquisition_source === 'referral' && (
+            <LeadReferrerField id="new-lead-referrer" value={form.referrer_lead_id}
+              disabled={createMutation.isPending}
+              onChange={(value) => setForm((current) => ({ ...current, referrer_lead_id: value }))} />
+          )}
 
           {/* Vehicle */}
           <div className="rounded-lg border border-border p-3 space-y-3">
