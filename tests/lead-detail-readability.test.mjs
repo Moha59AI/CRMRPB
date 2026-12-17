@@ -26,7 +26,8 @@ test('la fiche laisse le choix du modèle modifier le brouillon, avec saisie man
   const champ = await readFile(new URL('../src/features/offres/modele-offre-editor.tsx', import.meta.url), 'utf8');
   assert.match(resume, /<ModeleOffreEditor/);
   assert.match(champ, /label="Modèle du véhicule"|>Modèle du véhicule</);
-  assert.match(champ, /onUpdate\(\{ vehicle_make: marque, vehicle_model: modele \}\)/);
+  assert.match(champ, /onUpdate\(\{ vehicle_make: marque, vehicle_model: modele,/);
+  assert.match(champ, /famille\?\.marque !== marque \|\| famille\?\.modele !== modele\) \? \{ offer_variant_id: null \}/);
   assert.match(champ, /Saisir marque ou modèle sans créer d’offre/);
   assert.match(resume, /<LeadAddressFields/);
   assert.match(resume, /<ChampAssureur/);
