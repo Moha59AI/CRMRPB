@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { Fragment, useId, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/PageHeader';
@@ -6,8 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/features/auth/auth-context';
-import { afficherEuros, BAREME_VIDE, baremeValide, calculerOffreMax, cleModele, lireMontant, type BaremeOffres, type ModeleOffre } from '@/features/offres/bareme';
-import { sauverBareme, sauverModeleOffre, useCatalogueOffres } from '@/features/offres/offres-service';
+import { afficherEuros, BAREME_VIDE, baremeValide, calculerOffreMax, cleModele, existeModeleOffre, lireMontant, offreDuCatalogue, rechercherModelesOffre, type BaremeOffres, type ModeleOffre } from '@/features/offres/bareme';
+import { ajouterModeleOffre, cleCatalogueOffres, modifierOffreIndicative, sauverBareme, sauverModeleOffre, useCatalogueOffres } from '@/features/offres/offres-service';
 
 const CHAMPS: { cle: keyof BaremeOffres; label: string }[] = [
   { cle: 'offre_min', label: 'Offre minimale (€)' },
@@ -26,41 +26,142 @@ const MODELE_VIDE: ModeleOffre = {
 export function OffresPage() {
   const { profile, impersonation } = useAuth();
   const catalogue = useCatalogueOffres(profile?.role === 'admin' && !impersonation ? profile.workspace_id : undefined);
-  const [selection, setSelection] = useState('');
   if (profile?.role !== 'admin' || impersonation) return <p className="p-4">Paramétrage réservé au compte administrateur.</p>;
   const modeles = catalogue.data?.modeles ?? [];
-  const modele = modeles.find(m => JSON.stringify([m.marque, m.modele]) === selection);
   const bareme = catalogue.data?.bareme;
   if (catalogue.isSuccess && !bareme && !profile.dans_zone_test) {
     return <p className="p-4">Le nouveau barème n’est pas encore activé pour cet espace.</p>;
   }
   return <>
-    <PageHeader title="Offres commerciales" description="Modifie les paliers, le reste à préserver et les plafonds par véhicule." compactMobile compactWorkArea />
-    <div className="mx-auto grid w-full max-w-6xl gap-4 p-4 xl:grid-cols-2">
+    <PageHeader title="Offres commerciales" description="Consulte et règle le montant de l’offre pour chaque modèle." compactMobile compactWorkArea />
+    <div className="mx-auto grid w-full max-w-6xl gap-4 p-3 sm:p-4">
       {catalogue.isPending && <p role="status">Chargement…</p>}
       {catalogue.isError && <p role="alert">Impossible de charger le barème. <Button type="button" variant="link" onClick={() => void catalogue.refetch()}>Réessayer</Button></p>}
       {!catalogue.isPending && !catalogue.isError && <>
-        <ReglesForm key={profile.workspace_id + JSON.stringify(bareme)} espace={profile.workspace_id} bareme={bareme ?? BAREME_VIDE} />
-        <section className="space-y-4 rounded-xl border bg-card p-4">
-          <div>
-            <h2 className="font-semibold">Par véhicule</h2>
-            <p className="text-sm text-muted-foreground">Une ligne par modèle. Laisse vide ce qui n’est pas vérifié. Un plafond par modèle peut réduire le plafond du palier, sans descendre sous l’offre minimale.</p>
+        <CatalogueTable key={profile.workspace_id} espace={profile.workspace_id} modeles={modeles} bareme={bareme ?? BAREME_VIDE} />
+        <details className="rounded-xl border bg-card p-3">
+          <summary className="cursor-pointer p-1 text-sm font-semibold">Réglages du barème général</summary>
+          <div className="mt-3">
+            <ReglesForm key={profile.workspace_id + JSON.stringify(bareme)} espace={profile.workspace_id} bareme={bareme ?? BAREME_VIDE} />
           </div>
-          <div className="space-y-1">
-            <Label htmlFor="modele-bareme">Modèle à modifier</Label>
-            <select id="modele-bareme" value={selection} onChange={e => setSelection(e.target.value)}
-              className="h-10 w-full rounded-md border border-input bg-background px-2 text-sm">
-              <option value="">Ajouter un modèle</option>
-              {modeles.map(m => <option key={JSON.stringify([m.marque, m.modele])} value={JSON.stringify([m.marque, m.modele])}>{m.marque} {m.modele}</option>)}
-            </select>
-          </div>
-          <ModeleForm key={profile.workspace_id + selection} espace={profile.workspace_id}
-            modele={modele ?? MODELE_VIDE} estNouveau={!modele} modeles={modeles} bareme={bareme ?? BAREME_VIDE}
-            onSave={m => setSelection(JSON.stringify([m.marque, m.modele]))} />
-        </section>
+        </details>
       </>}
     </div>
   </>;
+}
+
+const cleLigne = (m: ModeleOffre) => JSON.stringify([m.marque, m.modele]);
+
+function CatalogueTable({ espace, modeles, bareme }: { espace: string; modeles: ModeleOffre[]; bareme: BaremeOffres }) {
+  const [recherche, setRecherche] = useState('');
+  const [edition, setEdition] = useState<string | null>(null);
+  const [ajout, setAjout] = useState(false);
+  const visibles = (cleModele(recherche) ? rechercherModelesOffre(modeles, recherche, modeles.length) : modeles)
+    .slice().sort((a, b) => a.marque.localeCompare(b.marque, 'fr', { sensitivity: 'base' })
+      || a.modele.localeCompare(b.modele, 'fr', { numeric: true, sensitivity: 'base' }));
+  return <section className="min-w-0 space-y-4 rounded-xl border bg-card p-3 sm:p-4" aria-labelledby="titre-catalogue-offres">
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h2 id="titre-catalogue-offres" className="font-semibold">Catalogue des véhicules</h2>
+        <p className="text-sm text-muted-foreground">Montants à proposer avant règlement. Le plafond réel est recalculé à partir de l’encaissement confirmé.</p>
+      </div>
+      <Button type="button" variant="outline" aria-expanded={ajout} onClick={() => { setAjout(!ajout); setEdition(null); }}>
+        {ajout ? 'Annuler l’ajout' : 'Ajouter un modèle'}
+      </Button>
+    </div>
+    {ajout && <div className="rounded-lg border p-3">
+      <ModeleForm espace={espace} modele={MODELE_VIDE} estNouveau modeles={modeles}
+        bareme={bareme} onSave={() => { setAjout(false); setRecherche(''); }} />
+    </div>}
+    <div className="space-y-1">
+      <Label htmlFor="recherche-offres">Rechercher un véhicule</Label>
+      <Input id="recherche-offres" type="search" value={recherche} placeholder="Ex. Peugeot 208"
+        onChange={event => { setRecherche(event.target.value); setEdition(null); }} />
+      <p className="text-xs text-muted-foreground" role="status">{visibles.length} sur {modeles.length} modèles</p>
+    </div>
+    <div className="overflow-x-auto rounded-lg border">
+      <table className="w-full text-left text-sm">
+        <thead className="bg-muted/50">
+          <tr>
+            <th scope="col" className="p-2 sm:px-4">Véhicule</th>
+            <th scope="col" className="p-2 sm:px-4">Offre catalogue</th>
+            <th scope="col" className="p-2"><span className="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {!visibles.length && <tr><td colSpan={3} className="p-4 text-muted-foreground">
+            {modeles.length ? 'Aucun modèle ne correspond à la recherche.' : 'Aucun modèle dans ce catalogue.'}
+          </td></tr>}
+          {visibles.map(m => {
+            const id = cleLigne(m);
+            const ouverte = edition === id;
+            const offre = offreDuCatalogue(m, bareme);
+            return <Fragment key={id}>
+              <tr className="border-t even:bg-muted/20">
+                <th scope="row" className="break-words p-2 font-medium sm:px-4">{m.marque} {m.modele}</th>
+                <td className="p-2 sm:px-4">
+                  {offre ? <>
+                    <span className="whitespace-nowrap font-semibold tabular-nums">{afficherEuros(offre.montant)}</span>
+                    <span className="block text-xs text-muted-foreground">{offre.origine === 'manuelle' ? 'Fixée' : 'Calculée'}</span>
+                  </> : <span className="text-muted-foreground">À définir</span>}
+                </td>
+                <td className="p-2 text-right">
+                  <Button type="button" size="sm" variant="outline" aria-expanded={ouverte}
+                    aria-label={(ouverte ? 'Fermer ' : 'Modifier ') + m.marque + ' ' + m.modele}
+                    onClick={() => { setEdition(ouverte ? null : id); setAjout(false); }}>
+                    {ouverte ? 'Fermer' : 'Modifier'}
+                  </Button>
+                </td>
+              </tr>
+              {ouverte && <tr className="border-t bg-muted/20"><td colSpan={3} className="space-y-4 p-3 sm:p-4">
+                <MontantForm key={String(m.offre_indicative)} espace={espace} modele={m} bareme={bareme} />
+                <details>
+                  <summary className="cursor-pointer py-1 text-sm text-muted-foreground">Repères de calcul et options du vitrage</summary>
+                  <div className="mt-3">
+                    <ModeleForm key={JSON.stringify(m)} espace={espace} modele={m} estNouveau={false}
+                      modeles={modeles} bareme={bareme} onSave={() => {}} />
+                  </div>
+                </details>
+              </td></tr>}
+            </Fragment>;
+          })}
+        </tbody>
+      </table>
+    </div>
+  </section>;
+}
+
+function MontantForm({ espace, modele, bareme }: { espace: string; modele: ModeleOffre; bareme: BaremeOffres }) {
+  const client = useQueryClient();
+  const [saisie, setSaisie] = useState(String(modele.offre_indicative ?? ''));
+  const [erreur, setErreur] = useState('');
+  const max = Math.max(bareme.offre_min, Math.min(bareme.plafond_superieur, modele.plafond ?? Infinity));
+  const mutation = useMutation({
+    mutationFn: (montant: number | null) => modifierOffreIndicative(espace, modele, montant),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: cleCatalogueOffres(espace) });
+      toast.success('Offre enregistrée');
+    },
+    onError: (e: Error) => setErreur(e.message),
+  });
+  const soumettre = (event: FormEvent) => {
+    event.preventDefault();
+    setErreur('');
+    const montant = lireMontant(saisie);
+    if (saisie.trim() && (montant === null || !baremeValide(bareme) || montant < bareme.offre_min || montant > max)) {
+      setErreur(baremeValide(bareme)
+        ? 'Saisis un montant de ' + afficherEuros(bareme.offre_min) + ' à ' + afficherEuros(max) + '.'
+        : 'Enregistre d’abord le barème général.');
+      return;
+    }
+    mutation.mutate(montant);
+  };
+  return <form onSubmit={soumettre} className="max-w-sm space-y-2">
+    <Champ label="Montant fixé avant règlement (€)" value={saisie} onChange={setSaisie} decimal disabled={mutation.isPending} />
+    <p className="text-xs text-muted-foreground">Laisse vide pour revenir au calcul automatique quand les repères sont disponibles.</p>
+    {erreur && <p role="alert" className="text-sm text-destructive">{erreur}</p>}
+    <Button size="sm" disabled={mutation.isPending}>Enregistrer le montant</Button>
+  </form>;
 }
 
 function Champ({ label, value, onChange, decimal, disabled, maxLength }: {
@@ -120,7 +221,7 @@ function ModeleForm({ espace, modele, estNouveau, modeles, bareme, onSave }: {
   const [erreur, setErreur] = useState('');
   const actualiser = (cle: string, valeur: string) => setChamps(prev => ({ ...prev, [cle]: valeur }));
   const mutation = useMutation({
-    mutationFn: (m: ModeleOffre) => sauverModeleOffre(espace, m),
+    mutationFn: (m: ModeleOffre) => estNouveau ? ajouterModeleOffre(espace, m) : sauverModeleOffre(espace, m),
     onSuccess: async (_r, m) => {
       await client.invalidateQueries({ queryKey: ['catalogue-offres', espace] });
       onSave(m);
@@ -137,19 +238,19 @@ function ModeleForm({ espace, modele, estNouveau, modeles, bareme, onSave }: {
     const marque = estNouveau ? champs.marque.trim() : modele.marque;
     const nom = estNouveau ? champs.modele.trim() : modele.modele;
     if (!cleModele(marque) || !cleModele(nom)) { setErreur('Renseigne une marque et un modèle.'); return; }
-    if (estNouveau && modeles.some(m => cleModele(m.marque) === cleModele(marque) && cleModele(m.modele) === cleModele(nom))) {
+    if (estNouveau && existeModeleOffre(modeles, marque, nom)) {
       setErreur('Ce modèle est déjà dans le barème. Sélectionne sa ligne pour le modifier.');
       return;
     }
     const refs = Object.fromEntries(REFERENCES.map(c => [c.cle, lireMontant(champs[c.cle])]));
-    if (REFERENCES.some(c => champs[c.cle].trim() && !(refs[c.cle] !== null && refs[c.cle]! > 0))) {
+    if (REFERENCES.some(c => (estNouveau || c.cle !== 'offre_indicative') && champs[c.cle].trim() && !(refs[c.cle] !== null && refs[c.cle]! > 0))) {
       setErreur('Les montants renseignés doivent être positifs.');
       return;
     }
     mutation.mutate({
       marque, modele: nom, options_vitrage: champs.options_vitrage.trim(),
       reference_encaissee_ttc: refs.reference_encaissee_ttc,
-      reference_achat_ht: refs.reference_achat_ht, plafond: refs.plafond, offre_indicative: refs.offre_indicative,
+      reference_achat_ht: refs.reference_achat_ht, plafond: refs.plafond, ...(estNouveau ? { offre_indicative: refs.offre_indicative } : {}),
     });
   };
   return <form onSubmit={soumettre} className="space-y-3">
@@ -158,7 +259,7 @@ function ModeleForm({ espace, modele, estNouveau, modeles, bareme, onSave }: {
       <Champ label="Modèle" value={champs.modele} onChange={v => actualiser('modele', v)} maxLength={100} disabled={mutation.isPending} />
     </div>}
     <Champ label="Options du pare-brise" value={champs.options_vitrage} onChange={v => actualiser('options_vitrage', v)} maxLength={450} disabled={mutation.isPending} />
-    {REFERENCES.map(c => <Champ key={c.cle} label={c.label} value={champs[c.cle]} decimal
+    {REFERENCES.filter(c => estNouveau || c.cle !== 'offre_indicative').map(c => <Champ key={c.cle} label={c.label} value={champs[c.cle]} decimal
       onChange={v => actualiser(c.cle, v)} disabled={mutation.isPending} />)}
     {simule.statut === 'calcule' && <p className="text-sm font-medium">Plafond sur ces repères : {afficherEuros(simule.montant)}</p>}
     {simule.statut === 'calcule' && simule.margeInsuffisante && <p className="text-sm text-due">Marge sous l’objectif : le minimum s’applique.</p>}

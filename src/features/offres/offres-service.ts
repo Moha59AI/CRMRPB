@@ -8,6 +8,19 @@ const MODELES = 'marque,modele,options_vitrage,reference_encaissee_ttc,reference
 export const rolesOffres = ['admin', 'manager', 'advisor'];
 export const cleCatalogueOffres = (espace?: string) => ['catalogue-offres', espace] as const;
 
+const TAILLE_PAGE_CATALOGUE = 200;
+
+async function listerModelesOffres(espace: string) {
+  const resultats: ModeleOffre[] = [];
+  for (let debut = 0; ; debut += TAILLE_PAGE_CATALOGUE) {
+    const { data, error } = await supabase.from('modeles_offres').select(MODELES).eq('workspace_id', espace)
+      .order('marque').order('modele').range(debut, debut + TAILLE_PAGE_CATALOGUE - 1);
+    if (error || !data) throw new Error('Impossible de charger le catalogue complet.');
+    resultats.push(...data);
+    if (data.length < TAILLE_PAGE_CATALOGUE) return resultats;
+  }
+}
+
 export function useCatalogueOffres(espace?: string) {
   const { profile } = useAuth();
   const autorise = Boolean(espace && profile?.workspace_id === espace && rolesOffres.includes(profile.role));
@@ -18,12 +31,12 @@ export function useCatalogueOffres(espace?: string) {
     queryFn: async () => {
       const [regles, modeles] = await Promise.all([
         supabase.from('baremes_offres').select(REGLES).eq('workspace_id', espace!).maybeSingle(),
-        supabase.from('modeles_offres').select(MODELES).eq('workspace_id', espace!).order('marque').order('modele'),
+        listerModelesOffres(espace!),
       ]);
-      if (regles.error || modeles.error) throw new Error('Impossible de charger le barème.');
+      if (regles.error) throw new Error('Impossible de charger le barème.');
       const bareme = regles.data as BaremeOffres | null;
       if (bareme && !baremeValide(bareme)) throw new Error('Le barème est incohérent.');
-      return { bareme, modeles: (modeles.data ?? []) as ModeleOffre[] };
+      return { bareme, modeles };
     },
   });
 }
@@ -47,8 +60,21 @@ export async function sauverBareme(espace: string, bareme: BaremeOffres) {
 }
 
 export async function sauverModeleOffre(espace: string, modele: ModeleOffre) {
-  const { error } = await supabase.from('modeles_offres').upsert({ workspace_id: espace, ...modele });
-  if (error) throw new Error('Impossible d’enregistrer le véhicule. Vérifie ton accès administrateur.');
+  const { data, error } = await supabase.from('modeles_offres').update({
+    options_vitrage: modele.options_vitrage, reference_encaissee_ttc: modele.reference_encaissee_ttc,
+    reference_achat_ht: modele.reference_achat_ht, plafond: modele.plafond,
+  }).eq('workspace_id', espace).eq('marque', modele.marque).eq('modele', modele.modele)
+    .select(MODELES).single();
+  if (error || !data) throw new Error('Impossible d’enregistrer le véhicule. Vérifie ton accès administrateur.');
+  return data as ModeleOffre;
+}
+
+export async function modifierOffreIndicative(espace: string, modele: ModeleOffre, montant: number | null) {
+  const { data, error } = await supabase.from('modeles_offres').update({ offre_indicative: montant })
+    .eq('workspace_id', espace).eq('marque', modele.marque).eq('modele', modele.modele)
+    .select(MODELES).single();
+  if (error || !data) throw new Error('Impossible d’enregistrer le montant. Vérifie ton accès administrateur puis réessaie.');
+  return data as ModeleOffre;
 }
 
 export async function ajouterModeleOffre(espace: string, modele: ModeleOffre): Promise<ModeleOffre> {

@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = await readFile(new URL('../src/features/offres/bareme.ts', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } });
-const { calculerOffreMax: offre, lireEncaissement: lire, trouverModele, rechercherModelesOffre, existeModeleOffre, offreIndicativeAvantReglement, baremeValide, lireMontant } = await import(
+const { calculerOffreMax: offre, lireEncaissement: lire, trouverModele, rechercherModelesOffre, existeModeleOffre, offreIndicativeAvantReglement, offreDuCatalogue, baremeValide, lireMontant } = await import(
   'data:text/javascript;base64,' + Buffer.from(outputText).toString('base64')
 );
 // Valeurs fictives ; le barème réel ne fait pas partie du dépôt.
@@ -108,4 +108,29 @@ test('la création ne peut écraser un modèle du catalogue, et le nouveau repè
   assert.match(service.split('export async function ajouterModeleOffre')[1], /\.insert\(/);
   assert.doesNotMatch(service.split('export async function ajouterModeleOffre')[1], /upsert/);
   assert.doesNotMatch(sql, /create policy|drop policy|grant |update public/);
+});
+
+test('le catalogue partage le montant de la fiche : édition manuelle, estimation puis non renseigné', () => {
+  const m = { reference_encaissee_ttc: 955, reference_achat_ht: 50, plafond: null };
+  assert.deepEqual(offreDuCatalogue(m, r), { montant: 210, origine: 'calculee' });
+  assert.deepEqual(offreDuCatalogue({ ...m, offre_indicative: 185 }, r), { montant: 185, origine: 'manuelle' });
+  assert.deepEqual(offreDuCatalogue({ ...m, offre_indicative: 220, plafond: 195 }, r), { montant: 195, origine: 'manuelle' });
+  assert.equal(offreDuCatalogue({ ...m, reference_encaissee_ttc: null }, r), null);
+  assert.deepEqual(offreDuCatalogue({ ...m, reference_achat_ht: null, offre_indicative: 30 }, r), { montant: 150, origine: 'manuelle' });
+  // Un règlement réel minoré garde son propre palier.
+  assert.equal(offre(r, 725, 50, 20, m.plafond).montant, 150);
+});
+
+test('la recherche du catalogue admin ne coupe pas les correspondances à huit', () => {
+  const tout = Array.from({ length: 205 }, (_, i) => ({ marque: 'Renault', modele: 'Clio ' + (i + 1) }));
+  assert.equal(rechercherModelesOffre(tout, 'ren clio', tout.length).length, 205);
+});
+
+test('modifier le montant cible uniquement la ligne et non les dossiers ni les autres paramètres', async () => {
+  const service = await readFile(new URL('../src/features/offres/offres-service.ts', import.meta.url), 'utf8');
+  const miseAJour = service.split('export async function modifierOffreIndicative')[1].split('export async function ajouterModeleOffre')[0];
+  assert.match(miseAJour, /update\(\{ offre_indicative: montant \}\)/);
+  assert.match(miseAJour, /eq\('workspace_id', espace\)\.eq\('marque', modele.marque\)\.eq\('modele', modele.modele\)/);
+  assert.match(miseAJour, /\.single\(\)/);
+  assert.match(service, /\.order\('marque'\)\.order\('modele'\)\.range\(/);
 });

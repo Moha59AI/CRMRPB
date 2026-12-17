@@ -98,6 +98,14 @@ export function offreIndicativeAvantReglement(model: ModeleOffre, bareme: Bareme
   return Math.max(bareme.offre_min, Math.min(montant, bareme.plafond_superieur, model.plafond ?? Infinity));
 }
 
+// Repère partagé entre le catalogue admin et la fiche avant un règlement confirmé.
+export function offreDuCatalogue(modele: ModeleOffre, bareme: BaremeOffres) {
+  const fixee = offreIndicativeAvantReglement(modele, bareme, { statut: 'absent' });
+  if (fixee !== null) return { montant: fixee, origine: 'manuelle' } as const;
+  const estimation = calculerOffreMax(bareme, modele.reference_encaissee_ttc, modele.reference_achat_ht, 20, modele.plafond);
+  return estimation.statut === 'calcule' ? { montant: estimation.montant, origine: 'calculee' } as const : null;
+}
+
 export function lireEncaissement(value: unknown): EncaissementOffre {
   const lu = value as { statut?: unknown; ttc?: unknown; tva?: unknown } | null;
   if (lu?.statut === 'solde' && typeof lu.ttc === 'number' && Number.isFinite(lu.ttc) && lu.ttc > 0
