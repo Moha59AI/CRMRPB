@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/features/auth/auth-context';
 import type { Lead } from '@/types';
-import { afficherEuros, calculerOffreMax, lireMontant, OFFRES_DU_SITE, offreIndicativeAvantReglement, trouverModele, type EncaissementOffre } from './bareme';
+import { afficherEuros, calculerOffreMax, lireMontant, OFFRES_DU_SITE, offreDuCatalogue, trouverModele, type EncaissementOffre } from './bareme';
 import { rolesOffres, useCatalogueOffres, useEncaissementOffre } from './offres-service';
 
 interface Props {
@@ -64,7 +64,10 @@ function CalculDossier({ modele, bareme, pointage, indisponible, chargement, vit
   const achat = cout.trim() ? coutSaisi : modele.reference_achat_ht;
   const resultat = calculerOffreMax(bareme, ttc, achat, confirme ? pointage.tva : 20, modele.plafond);
   const repere = !confirme || coutSaisi === null || !vitrageConfirme;
-  const offreCatalogue = historique && resultat.statut !== 'calcule' ? offreIndicativeAvantReglement(modele, bareme, pointage) : null;
+  const offreCatalogue = offreDuCatalogue(modele, bareme);
+  // Affiche le réglage de l’admin comme repère, sans le confondre avec un paiement vérifié.
+  const montantCatalogue = !confirme && offreCatalogue?.origine === 'manuelle' ? offreCatalogue.montant : null;
+  const afficherCalcul = (montantCatalogue === null || coutSaisi !== null) && resultat.statut === 'calcule';
   const attente = chargement ? 'Vérification du règlement…'
     : indisponible || pointage.statut === 'a_verifier' ? 'Règlement à vérifier'
     : pointage.statut === 'en_attente' ? 'Attendre le règlement complet'
@@ -73,15 +76,17 @@ function CalculDossier({ modele, bareme, pointage, indisponible, chargement, vit
   return <div className="space-y-2">
     {modele.options_vitrage && <p className="text-xs text-muted-foreground">Options observées : {modele.options_vitrage}. Vérifier la version.</p>}
     <div className="space-y-1 rounded-lg bg-primary/10 p-3" aria-live="polite">
-      {resultat.statut === 'calcule' ? <>
+      {afficherCalcul && resultat.statut === 'calcule' ? <>
         <p className="text-xs font-medium text-muted-foreground">{repere ? 'Plafond indicatif' : 'Offre maximale'}</p>
         <p className="text-3xl font-semibold leading-none tabular-nums text-foreground">{afficherEuros(resultat.montant)}</p>
-      </> : offreCatalogue !== null ? <>
+        {montantCatalogue !== null && <p className="text-xs text-muted-foreground">Offre indicative du modèle : {afficherEuros(montantCatalogue)}</p>}
+      </> : montantCatalogue !== null ? <>
         <p className="text-xs font-medium text-muted-foreground">Offre indicative du modèle</p>
-        <p className="text-3xl font-semibold leading-none tabular-nums text-foreground">{afficherEuros(offreCatalogue)}</p>
-        <p className="text-xs text-muted-foreground">Repère fixé dans le barème. À confirmer après encaissement et vérification du coût du pare-brise.</p>
+        <p className="text-3xl font-semibold leading-none tabular-nums text-foreground">{afficherEuros(montantCatalogue)}</p>
+        <p className="text-xs text-muted-foreground">Repère fixé dans le catalogue. Le plafond réel reste à confirmer après règlement complet.</p>
+        {!historique && <p className="text-xs text-muted-foreground">{attente}</p>}
       </> : <p className="text-sm font-semibold">{attente}</p>}
-      {resultat.statut === 'calcule' && resultat.margeInsuffisante && (
+      {afficherCalcul && resultat.statut === 'calcule' && resultat.margeInsuffisante && (
         <p className="text-xs font-medium text-due">Marge sous l’objectif : le minimum s’applique.</p>
       )}
       {ttc !== null && <p className="text-xs text-muted-foreground">
