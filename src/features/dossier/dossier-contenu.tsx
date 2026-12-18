@@ -24,6 +24,7 @@ import { ONGLETS, type OngletDossier } from './dossier-constants';
 import { StatusBadge } from '@/features/leads/status-badge';
 import { attenteDuLead } from '@/features/leads/anciennete';
 import { DocumentsClientPanel } from './documents-client-panel';
+import { DevisPilotPanel } from '@/features/billing/devis-pilot-panel';
 import { FacturationClient } from '@/features/billing/facturation-client';
 import { lireAttributionMeta } from '@/features/leads/meta-attribution';
 import { BonRemiseCadeauDialog } from './gift-voucher-dialog';
@@ -177,10 +178,13 @@ export function DossierContenu({
   // synchronisee depuis Onify. Attendre la conversion revenait a n'afficher
   // jamais rien -- deux dossiers vitrage existent, pour 146 factures.
   if (onglet === 'facturation') {
-    if (!lead.contact_id) return <SansClient />;
-    return (
-      <FacturationClient contactId={lead.contact_id} plaque={lead.vehicle_registration} />
-    );
+    const quotePilot = import.meta.env.VITE_CRM_QUOTE_PILOT === 'true'
+      && actorProfile?.role === 'admin' && actorProfile.dans_zone_test && !impersonation;
+    if (!lead.contact_id && !quotePilot) return <SansClient />;
+    return <div className="space-y-4">
+      {quotePilot && <DevisPilotPanel key={lead.id} lead={lead} />}
+      {lead.contact_id && <FacturationClient contactId={lead.contact_id} plaque={lead.vehicle_registration} />}
+    </div>;
   }
 
   if (onglet === 'rdv') {
