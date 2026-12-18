@@ -178,8 +178,7 @@ export function DossierContenu({
   // synchronisee depuis Onify. Attendre la conversion revenait a n'afficher
   // jamais rien -- deux dossiers vitrage existent, pour 146 factures.
   if (onglet === 'facturation') {
-    const quotePilot = import.meta.env.VITE_CRM_QUOTE_PILOT === 'true'
-      && actorProfile?.role === 'admin' && actorProfile.dans_zone_test && !impersonation;
+    const quotePilot = actorProfile?.role === 'admin' && actorProfile.dans_zone_test && !impersonation;
     if (!lead.contact_id && !quotePilot) return <SansClient />;
     return <div className="space-y-4">
       {quotePilot && <DevisPilotPanel key={lead.id} lead={lead} />}
