@@ -12,11 +12,12 @@ const sources = await Promise.all([
   readFile(new URL('../src/features/dossier/onify-vehicle-details.tsx', import.meta.url), 'utf8'),
   readFile(new URL('../src/features/dossier/onify-glass-handoff.tsx', import.meta.url), 'utf8'),
   readFile(new URL('../src/features/dossier/lead-overview-summary.tsx', import.meta.url), 'utf8'),
+  readFile(new URL('../src/features/dossier/options-pare-brise.tsx', import.meta.url), 'utf8'),
 ]);
 const compiler = (source) => ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
-const [detailsJs, handoffJs, summaryJs] = sources.map(compiler);
+const [detailsJs, handoffJs, summaryJs, optionsJs] = sources.map(compiler);
 
 function charger(code, modules = {}) {
   const module = { exports: {} };
@@ -223,6 +224,11 @@ test('seul ladministrateur voit et peut declencher la synchronisation serveur', 
   }
 });
 
+const Checkbox = require('@radix-ui/react-checkbox').Root;
+const { OptionsPareBrise } = charger(optionsJs, {
+  '@/components/ui/checkbox': { Checkbox },
+  '@/components/ui/label': { Label: (props) => createElement('label', props) },
+});
 const contenuSimple = ({ children }) => createElement('div', null, children);
 const { LeadOverviewSummary } = charger(summaryJs, {
   '@/components/ui/button': { Button: ({ children }) => createElement('button', { type: 'button' }, children) },
@@ -247,6 +253,7 @@ const { LeadOverviewSummary } = charger(summaryJs, {
   '@/features/offres/offres-service': { useCatalogueOffres: () => ({ isSuccess: false }) },
   './gift-guide-dialog': { GiftGuideDialog: () => null },
   './onify-vehicle-details': { OnifyVehicleDetails },
+  './options-pare-brise': { OptionsPareBrise },
 });
 
 const lead = Object.freeze({
@@ -312,4 +319,50 @@ test('le parrain se voit dans la fiche après la création et pas pour une autre
   const referral = resumeAffiche({ acquisition_source: 'referral', referrer_lead_id: 'parrain-test' }).html;
   assert.match(referral, /Parrain ou marraine : parrain-test/);
   assert.doesNotMatch(resumeAffiche({ acquisition_source: 'google' }).html, /Parrain ou marraine/);
+});
+
+test('les deux options sont visibles dans la fiche et ne présument pas une absence', () => {
+  const { html, updates } = resumeAffiche();
+  const options = html.indexOf('Options du pare-brise');
+  assert.ok(options > html.indexOf('Véhicule et assurance') && options < html.indexOf('Détails du vitrage'));
+  assert.equal((html.match(/aria-checked="mixed"/g) ?? []).length, 2);
+  assert.match(html, /Caméra ADAS/);
+  assert.match(html, /Capteur de pluie/);
+  assert.deepEqual(updates, []);
+});
+
+test('la fiche distingue présence et absence confirmées', () => {
+  const { html, updates } = resumeAffiche({ has_adas_camera: true, has_rain_sensor: false });
+  assert.match(html, /aria-checked="true"/);
+  assert.match(html, /aria-checked="false"/);
+  assert.match(html, />Présent</);
+  assert.match(html, />Absent</);
+  assert.doesNotMatch(html, /aria-checked="mixed"/);
+  assert.deepEqual(updates, []);
+});
+
+test('les options envoient des patches indépendants et peuvent revenir à inconnu', () => {
+  const updates = [];
+  const group = OptionsPareBrise({
+    lead: { ...lead, has_rain_sensor: true },
+    onUpdate: (patch) => updates.push(JSON.stringify(patch)),
+  });
+  const control = group.props.children[1].props.children;
+  const [camera, pluie] = control.map((option) => option.props.children);
+  camera[0].props.children[0].props.onCheckedChange(true);
+  camera[1].props.children[1].props.onClick();
+  pluie[0].props.children[0].props.onCheckedChange(false);
+  pluie[1].props.children[1].props.onClick();
+  assert.deepEqual(updates, [
+    '{"has_adas_camera":true}', '{"has_adas_camera":false}',
+    '{"has_rain_sensor":false}', '{"has_rain_sensor":null}',
+  ]);
+});
+
+test('les deux cases restent lisibles mais désactivées en consultation', () => {
+  const html = renderToStaticMarkup(createElement(OptionsPareBrise, {
+    lead: { ...lead, has_rain_sensor: null }, onUpdate: () => assert.fail(), disabled: true,
+  }));
+  assert.equal((html.match(/data-disabled=""/g) ?? []).length, 2);
+  assert.doesNotMatch(html, /Marquer absent|Remettre à vérifier/);
 });

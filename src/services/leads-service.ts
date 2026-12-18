@@ -117,6 +117,20 @@ export async function changerStatutLeadsSelectionnes(
 
 export async function updateLead(id: string, updates: Partial<Lead>): Promise<{ error: string | null }> {
   const requete = supabase.from('leads').update(updates).eq('id', id);
+  const equipementsModifies = 'has_adas_camera' in updates || 'has_rain_sensor' in updates;
+  if (equipementsModifies) {
+    const { data, error } = await requete.select('status, has_adas_camera, has_rain_sensor').maybeSingle();
+    if (error) return { error: error.message };
+    if (!data) return { error: 'Cette fiche n’a pas pu être modifiée. Actualisez la page et vérifiez vos droits.' };
+    if (
+      ('has_adas_camera' in updates && data.has_adas_camera !== updates.has_adas_camera) ||
+      ('has_rain_sensor' in updates && data.has_rain_sensor !== updates.has_rain_sensor)
+    ) return { error: 'Les options du pare-brise n’ont pas été enregistrées. Actualisez la fiche avant de réessayer.' };
+    if (updates.status && data.status !== updates.status) {
+      return { error: 'Cette étape n’a pas été appliquée. Actualisez la fiche avant de réessayer.' };
+    }
+    return { error: null };
+  }
   if (!updates.status) {
     const { error } = await requete;
     return { error: error?.message ?? null };

@@ -14,6 +14,7 @@ import { OffreDossier } from '@/features/offres/offre-dossier';
 import { useCatalogueOffres } from '@/features/offres/offres-service';
 import { ModeleOffreEditor } from '@/features/offres/modele-offre-editor';
 import { GiftGuideDialog } from './gift-guide-dialog';
+import { OptionsPareBrise } from './options-pare-brise';
 import { OnifyVehicleDetails } from './onify-vehicle-details';
 import type { GlassType, Lead, WindscreenCase } from '@/types';
 
@@ -51,6 +52,7 @@ export function LeadOverviewSummary({ lead, onifyCase, onUpdate, disabled, rende
           <ChampAssureur id={`resume-${lead.id}-assurance`} valeur={lead.insurance}
             onChange={(value) => onUpdate({ insurance: value })} desactive={disabled} />
         </div>
+        <OptionsPareBrise lead={lead} onUpdate={onUpdate} disabled={disabled} />
         <details className="mt-3 border-t border-border pt-3">
           <summary className="cursor-pointer text-sm font-medium text-primary">Détails du vitrage et de la franchise</summary>
           <div className="mt-3 space-y-4">
@@ -106,16 +108,6 @@ function VehiculeEditor({ lead, onifyCase, onUpdate, disabled }: LeadOverviewSum
         <SelectTrigger id={`resume-${lead.id}-vitrage`} className="rounded-lg"><SelectValue placeholder="À qualifier" /></SelectTrigger>
         <SelectContent>
           {(Object.keys(LIBELLE_VITRAGE) as GlassType[]).map((type) => <SelectItem key={type} value={type}>{LIBELLE_VITRAGE[type]}</SelectItem>)}
-        </SelectContent>
-      </Select>
-    </div>
-    <div className="space-y-1.5">
-      <Label htmlFor={`resume-${lead.id}-adas`}>Caméra ADAS</Label>
-      <Select value={lead.has_adas_camera == null ? '' : lead.has_adas_camera ? 'oui' : 'non'}
-        disabled={disabled} onValueChange={(value) => onUpdate({ has_adas_camera: value === 'oui' })}>
-        <SelectTrigger id={`resume-${lead.id}-adas`} className="rounded-lg"><SelectValue placeholder="À vérifier" /></SelectTrigger>
-        <SelectContent>
-          <SelectItem value="oui">Oui, caméra présente</SelectItem><SelectItem value="non">Non</SelectItem>
         </SelectContent>
       </Select>
     </div>
