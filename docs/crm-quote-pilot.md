@@ -10,16 +10,19 @@ Onify étiqueté « tous ses dossiers » appartient au contact, pas au seul rend
 ## Activer un essai isolé
 
 1. Installer la migration et l'Edge Function **sur un environnement de test**.
-2. En frontend de test uniquement : `VITE_CRM_QUOTE_PILOT=true`.
-3. Côté serveur : `ONIFY_QUOTES_PILOT_WORKSPACE` = UUID de la Zone de test.
-   Laisser `ONIFY_QUOTES_PILOT_ALLOW_PUSH` absent : les brouillons restent locaux.
+2. Ouvrir la **Zone de test** depuis le menu avec un administrateur autorisé.
+   Le même site héberge les deux espaces, mais le module n’est ni visible ni
+   utilisable dans le principal.
+3. Ne pas renseigner les paramètres Onify du pilote : les brouillons restent
+   locaux, même après réinitialisation de la Zone de test.
 4. Le test d'écriture réel exige un tenant Onify séparé : renseigner son ID
-   dans `ONIFY_QUOTES_EXPECTED_TEST_COMPANY_ID`, mettre sa clé dans le coffre de
+   dans `ONIFY_QUOTES_EXPECTED_TEST_COMPANY_ID` et figer l’UUID du workspace via
+   `ONIFY_QUOTES_PILOT_WORKSPACE`, mettre sa clé dans le coffre de
    cette zone (ne jamais copier la clé principale), vérifier la réponse de
    `/api/v1/tokens/test`, puis activer `ONIFY_QUOTES_PILOT_ALLOW_PUSH=true`.
    Contrôler qu'un double clic ne crée qu'un devis et relire le brouillon dans
    Onify. Le mode refuse explicitement le tenant principal connu.
-5. Pour couper le pilote, retirer les paramètres d'activation. Ne pas supprimer
+5. Pour couper l’écriture distante, retirer les paramètres d’activation. Ne pas supprimer
    les devis distants ni les tentatives bloquées sans contrôle manuel.
 
 L'API privée vérifie profil, workspace, Zone de test et identité effective.
