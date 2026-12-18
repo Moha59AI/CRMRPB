@@ -26,7 +26,8 @@ test('pilot server: unauthorized users blocked; isolated push creates only one p
     async maybeSingle(){return {data:calc().data[0]??null};},async single(){return this.maybeSingle();},
     then(resolve,reject){return Promise.resolve(calc()).then(resolve,reject);}};
  }
- globalThis.__quoteTest={vals,query, getUser:()=>({data:{user:{id:ids.actor}}}),rpc:(n)=>({data:n==='utilisateur_effectif'?actor:'mock-key'}),setHandler:x=>handler=x,
+ const from=(name)=>Object.fromEntries(['select','insert','update'].map(op=>[op,(...args)=>query(name)[op](...args)]));
+ globalThis.__quoteTest={vals,query:from, getUser:()=>({data:{user:{id:ids.actor}}}),rpc:(n)=>({data:n==='utilisateur_effectif'?actor:'mock-key'}),setHandler:x=>handler=x,
  fetch:async(url,params)=>{assert.match(url,/^https:\/\/app\.onify\.fr\/api\//);remoteCalls.push([params.method,url]);
    if(url.endsWith('/tokens/test'))return Response.json({data:{company_id:555}});
    if(params.method==='POST') {const p=JSON.parse(params.body);assert.equal(p.contact_id,8);assert.equal(p.objet,'DEVIS TEST');if(transient) throw new Error('timeout');}
