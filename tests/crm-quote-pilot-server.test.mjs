@@ -9,7 +9,7 @@ const original=await readFile(new URL('../supabase/functions/crm-quote-pilot/ind
 test('pilot server: unauthorized users blocked; isolated push creates only one provisional document',async()=>{
  const ids=testIds;
  const vals={ONIFY_QUOTES_PILOT_WORKSPACE:ids.workspace,ONIFY_QUOTES_PILOT_ALLOW_PUSH:'false',ONIFY_QUOTES_EXPECTED_TEST_COMPANY_ID:'555',SUPABASE_URL:'http://unused',SUPABASE_SERVICE_ROLE_KEY:'server-test-only',SUPABASE_ANON_KEY:'test'};
- let actor=ids.actor,role='admin',zone=true,remoteCalls=[],draftRows=[], transient=false, handler;
+ let actor=ids.actor,enabled=true,role='admin',zone=true,remoteCalls=[],draftRows=[], transient=false, handler;
  const rows={workspaces:[{id:ids.workspace,est_zone_test:zone}],profiles:[{id:ids.actor,workspace_id:ids.workspace,role}],leads:[{id:ids.lead,workspace_id:ids.workspace,contact_id:ids.contact,archived_at:null}],contacts:[{id:ids.contact,workspace_id:ids.workspace,onify_customer_id:'8'}],crm_quote_drafts:draftRows,quotes:[]};
  function query(tab){
   let filters=[], action='select', val={};
@@ -27,7 +27,7 @@ test('pilot server: unauthorized users blocked; isolated push creates only one p
     then(resolve,reject){return Promise.resolve(calc()).then(resolve,reject);}};
  }
  const from=(name)=>Object.fromEntries(['select','insert','update'].map(op=>[op,(...args)=>query(name)[op](...args)]));
- globalThis.__quoteTest={vals,query:from, getUser:()=>({data:{user:{id:ids.actor}}}),rpc:(n)=>({data:n==='utilisateur_effectif'?actor:'mock-key'}),setHandler:x=>handler=x,
+ globalThis.__quoteTest={vals,query:from, getUser:()=>({data:{user:{id:ids.actor}}}),rpc:(n)=>({data:n==='utilisateur_effectif'?actor:n==='autorise_zone_test'?enabled:'mock-key'}),setHandler:x=>handler=x,
  fetch:async(url,params)=>{assert.match(url,/^https:\/\/app\.onify\.fr\/api\//);remoteCalls.push([params.method,url]);
    if(url.endsWith('/tokens/test'))return Response.json({data:{company_id:555}});
    if(params.method==='POST') {const p=JSON.parse(params.body);assert.equal(p.contact_id,8);assert.equal(p.objet,'DEVIS TEST');if(transient) throw new Error('timeout');}
@@ -43,11 +43,17 @@ test('pilot server: unauthorized users blocked; isolated push creates only one p
    assert.equal((await run('list',{},''))[0],401);
    rows.profiles[0].role='advisor';assert.equal((await run('list'))[0],403);rows.profiles[0].role='admin';
    rows.workspaces[0].est_zone_test=false;assert.equal((await run('list'))[0],403);rows.workspaces[0].est_zone_test=true;
+   enabled=false;assert.equal((await run('list'))[0],403);enabled=true;
    actor=makeId(9);assert.equal((await run('list'))[0],403);actor=ids.actor;
    assert.equal((await run('list',{leadId:makeId(9)}))[0],404);
    const [status,created]=await run('save',{draft:sample});assert.equal(status,200);
    const ref={id:created.draft.id,version:created.draft.version};
    assert.equal((await run('push',ref))[0],403);assert.equal(remoteCalls.length,0);
+   delete vals.ONIFY_QUOTES_PILOT_WORKSPACE;
+   assert.equal((await run('list'))[1].previewOnly,true);
+   vals.ONIFY_QUOTES_PILOT_ALLOW_PUSH='true';
+   assert.equal((await run('push',ref))[0],403);
+   vals.ONIFY_QUOTES_PILOT_WORKSPACE=ids.workspace;
    vals.ONIFY_QUOTES_PILOT_ALLOW_PUSH='true';
    const [a,b]=await Promise.all([run('push',ref),run('push',ref)]);
    assert.deepEqual([a[0],b[0]].sort(),[200,409]);
