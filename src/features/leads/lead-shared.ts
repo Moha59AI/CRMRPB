@@ -403,6 +403,7 @@ export const LIBELLE_CHAMP_LEAD: Partial<Record<keyof Lead, string>> = {
   vehicle_registration: 'Immatriculation',
   glass_type: 'Vitrage',
   has_adas_camera: 'Caméra ADAS',
+  has_rain_sensor: 'Capteur de pluie',
   franchise_amount: 'Reste à charge',
   insurance: 'Assureur',
   offer: 'Offre',

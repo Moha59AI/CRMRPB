@@ -118,6 +118,7 @@ export interface Lead {
   glass_type: GlassType | null;
   /** Camera ADAS : impose un calibrage apres pose. */
   has_adas_camera: boolean | null;
+  has_rain_sensor: boolean | null;
   /** Reste a charge annonce au client. null = pas encore su, 0 = pris en charge. */
   franchise_amount: number | null;
   /** Unite explicite de la franchise. */
