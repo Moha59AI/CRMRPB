@@ -9,8 +9,6 @@ const disabled='Module devis non activé pour cet espace.';
 Deno.serve(async req=>{
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:cors});
   if(req.method!=='POST')return message('Action non disponible.',405);
-  const scope=Deno.env.get('ONIFY_QUOTES_PILOT_WORKSPACE');
-  if(!scope || !uuid.test(scope))return message(disabled,403);
   const url=Deno.env.get('SUPABASE_URL')!;
   const admin=createClient(url,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false}});
   const header=req.headers.get('Authorization')??'';
@@ -19,11 +17,15 @@ Deno.serve(async req=>{
     const {data:{user},error}=await admin.auth.getUser(header.slice(7));
     if(error||!user)return message('Reconnecte-toi au CRM.',401);
     const {data:role}=await admin.from('profiles').select('role,workspace_id').eq('id',user.id).maybeSingle();
-    if(role?.role!=='admin'||role.workspace_id!==scope)return message(disabled,403);
+    const scope=role?.workspace_id;
+    if(role?.role!=='admin'||!scope||!uuid.test(scope))return message(disabled,403);
+    const configured=Deno.env.get('ONIFY_QUOTES_PILOT_WORKSPACE');
+    if(configured && configured!==scope)return message(disabled,403);
     const {data:ws}=await admin.from('workspaces').select('est_zone_test').eq('id',scope).maybeSingle();
     if(ws?.est_zone_test!==true)return message(disabled,403);
     const viewer=createClient(url,Deno.env.get('SUPABASE_ANON_KEY')!,{global:{headers:{Authorization:header}},auth:{persistSession:false}});
-    const actor=await viewer.rpc('utilisateur_effectif');
+    const [actor,pilotAccess]=await Promise.all([viewer.rpc('utilisateur_effectif'),viewer.rpc('autorise_zone_test')]);
+    if(pilotAccess.error||pilotAccess.data!==true)return message(disabled,403);
     if(actor.error||actor.data!==user.id)return message('Quitte la vue déléguée pour gérer les devis.',403);
     const raw=await req.text();
     if(raw.length>22000)return message('Le devis est trop volumineux.',413);
@@ -32,7 +34,7 @@ Deno.serve(async req=>{
     const {data:lead}=await admin.from('leads').select('id,contact_id,archived_at').eq('id',body.leadId).eq('workspace_id',scope).maybeSingle();
     if(!lead||lead.archived_at)return message('Fiche client introuvable.',404);
     const db=admin.from('crm_quote_drafts');
-    const remoteEnabled=Deno.env.get('ONIFY_QUOTES_PILOT_ALLOW_PUSH')==='true';
+    const remoteEnabled=configured===scope && Deno.env.get('ONIFY_QUOTES_PILOT_ALLOW_PUSH')==='true';
     const contact=lead.contact_id
       ? (await admin.from('contacts').select('onify_customer_id').eq('id',lead.contact_id).eq('workspace_id',scope).maybeSingle()).data
       : null;
