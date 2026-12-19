@@ -52,6 +52,7 @@ const InsurersPage = lazy(() => import('@/features/settings/insurers-page').then
 const CadencesPage = lazy(() => import('@/features/settings/cadences-page').then((m) => ({ default: m.CadencesPage })));
 const OffresPage = lazy(() => import('@/features/settings/offres-page').then((m) => ({ default: m.OffresPage })));
 const LeadColorsPage = lazy(() => import('@/features/settings/lead-colors-page').then((m) => ({ default: m.LeadColorsPage })));
+const ClaimDeclarationPage = lazy(() => import('@/features/claim-declarations/claim-declarations').then((m) => ({ default: m.ClaimDeclarationPage })));
 const ClientDocumentsPage = lazy(() => import('@/features/client-documents/client-documents-page').then((m) => ({ default: m.ClientDocumentsPage })));
 const ClientDocumentSettingsPage = lazy(() => import('@/features/client-documents/client-document-settings-page').then((m) => ({ default: m.ClientDocumentSettingsPage })));
 const BancListe = lazy(() => import('@/features/diag/banc-fiche').then((m) => ({ default: m.BancListe })));
@@ -109,6 +110,7 @@ export function AppRoutes() {
         <Route path="/update-password" element={charger(<UpdatePasswordPage />)} />
         <Route path="/documents" element={charger(<ClientDocumentsPage />)} />
         <Route path="/d/:token" element={charger(<ClientDocumentsPage />)} />
+        <Route path="/declaration" element={charger(<ClaimDeclarationPage />)} />
 
         {/* Le banc de diagnostic ne doit jamais devenir une page publique du
             CRM de production. */}

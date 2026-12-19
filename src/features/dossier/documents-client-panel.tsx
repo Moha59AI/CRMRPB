@@ -17,6 +17,7 @@ import {
 } from '@/services/client-documents-service';
 import { createCommunication } from '@/services/activity-service';
 import type { Lead } from '@/types';
+import { ClaimDeclarationStaffPanel } from '@/features/claim-declarations/claim-declarations';
 import { StaffDocumentIndexer } from './staff-document-indexer';
 
 export function DocumentsClientPanel({ lead }: { lead: Lead }) {
@@ -121,6 +122,7 @@ export function DocumentsClientPanel({ lead }: { lead: Lead }) {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
+      <ClaimDeclarationStaffPanel key={lead.id} leadId={lead.id} />
       <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
