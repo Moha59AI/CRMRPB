@@ -87,3 +87,6 @@ verify_jwt = true
 
 [functions.supplier-document-process]
 verify_jwt = false
+
+[functions.claim-declarations]
+verify_jwt = false
