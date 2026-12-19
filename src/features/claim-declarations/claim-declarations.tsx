@@ -32,38 +32,100 @@ async function download(body: Record<string,unknown>) {
 }
 
 function SigningPad({strokes,onChange,disabled}:{strokes:Points;onChange:(s:Points)=>void;disabled:boolean}) {
-  const active = useRef<number|null>(null);
+  const surface = useRef<HTMLDivElement>(null);
+  const active = useRef<string|null>(null);
   const paths = useRef<Points>([]);
-  function point(e:PointerEvent<SVGSVGElement>){
-    const box=e.currentTarget.getBoundingClientRect();
+  const latest = useRef({strokes,onChange,disabled});
+  latest.current={strokes,onChange,disabled};
+
+  function point(box:DOMRect,x:number,y:number){
     const scale=(offset:number,size:number)=>Math.round(Math.max(0,Math.min(1,offset/size))*1000);
-    return [scale(e.clientX-box.left,box.width),scale(e.clientY-box.top,box.height)];
+    return [scale(x-box.left,box.width),scale(y-box.top,box.height)];
   }
-  function start(e:PointerEvent<SVGSVGElement>){
-    if(disabled || active.current!==null || e.button!==0 || strokes.length>=40 || strokes.flat().length>=1100)return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    active.current=e.pointerId;
-    paths.current=[...strokes,[point(e)]];
+  function begin(id:string,p:number[]){
+    const {strokes,onChange,disabled}=latest.current;
+    if(disabled || active.current!==null || strokes.length>=40 || strokes.flat().length>=1100)return false;
+    active.current=id;
+    paths.current=[...strokes,[p]];
     onChange(paths.current);
+    return true;
   }
-  function move(e:PointerEvent<SVGSVGElement>){
-    if(disabled||active.current!==e.pointerId||paths.current.flat().length>=1100)return;
+  function extend(id:string,p:number[]){
+    const {onChange,disabled}=latest.current;
+    if(disabled || active.current!==id || paths.current.flat().length>=1100)return;
     const prev=paths.current.at(-1)!;
-    const p=point(e), last=prev.at(-1)!;
+    const last=prev.at(-1)!;
     if(Math.abs(p[0]-last[0])+Math.abs(p[1]-last[1])<3)return;
     paths.current=[...paths.current.slice(0,-1),[...prev,p]];
     onChange(paths.current);
   }
-  function stop(e:PointerEvent<SVGSVGElement>){
-    if(active.current===e.pointerId)active.current=null;
+  function finish(id:string){
+    if(active.current===id)active.current=null;
   }
+
+  useEffect(()=>{
+    const pad=surface.current;
+    if(!pad)return;
+    // Lock scrolling only for a gesture that starts on this pad. Use native
+    // non-passive listeners so mobile WebKit can cancel the browser gesture.
+    let lockedTouch:number|null=null;
+    const start=(event:TouchEvent)=>{
+      if(latest.current.disabled)return;
+      if(event.cancelable)event.preventDefault();
+      if(lockedTouch!==null)return;
+      const t=event.changedTouches[0];
+      if(!t)return;
+      lockedTouch=t.identifier;
+      begin('touch:'+t.identifier,point(pad.getBoundingClientRect(),t.clientX,t.clientY));
+    };
+    const move=(event:TouchEvent)=>{
+      if(lockedTouch===null)return;
+      if(event.cancelable)event.preventDefault();
+      const t=Array.from(event.changedTouches).find(touch=>touch.identifier===lockedTouch);
+      if(t)extend('touch:'+t.identifier,point(pad.getBoundingClientRect(),t.clientX,t.clientY));
+    };
+    const stop=(event:TouchEvent)=>{
+      if(lockedTouch!==null && Array.from(event.changedTouches).some(t=>t.identifier===lockedTouch)){
+        finish('touch:'+lockedTouch);
+        lockedTouch=null;
+      }
+    };
+    pad.addEventListener('touchstart',start,{passive:false});
+    pad.addEventListener('touchmove',move,{passive:false});
+    pad.addEventListener('touchend',stop);
+    pad.addEventListener('touchcancel',stop);
+    return ()=>{
+      pad.removeEventListener('touchstart',start);
+      pad.removeEventListener('touchmove',move);
+      pad.removeEventListener('touchend',stop);
+      pad.removeEventListener('touchcancel',stop);
+    };
+  },[]);
+
+  function startPointer(e:PointerEvent<HTMLDivElement>){
+    // Touch is handled above; pointer input remains available for a mouse or pen.
+    if(e.pointerType==='touch' || e.button!==0)return;
+    if(begin('pointer:'+e.pointerId,point(e.currentTarget.getBoundingClientRect(),e.clientX,e.clientY))){
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+  }
+  function movePointer(e:PointerEvent<HTMLDivElement>){
+    if(active.current!=='pointer:'+e.pointerId)return;
+    extend('pointer:'+e.pointerId,point(e.currentTarget.getBoundingClientRect(),e.clientX,e.clientY));
+  }
+  function stopPointer(e:PointerEvent<HTMLDivElement>){finish('pointer:'+e.pointerId);}
   return <div>
     <p className="mb-1 text-sm font-medium">Signature manuscrite</p>
-    <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-label="Zone de signature : signez au doigt ou à la souris" role="img"
-      className="h-36 w-full touch-none rounded-lg border border-slate-400 bg-slate-50"
-      onPointerDown={start} onPointerMove={move} onPointerUp={stop} onPointerCancel={stop} onLostPointerCapture={stop}>
-      {strokes.map((line,i)=><polyline key={i} points={line.map(p=>p.join(',')).join(' ')} fill="none" stroke="#111827" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round"/>)}
-    </svg>
+    <div ref={surface} aria-label="Zone de signature : signez au doigt ou à la souris" role="img"
+      className="h-36 w-full overflow-hidden rounded-lg border border-slate-400 bg-slate-50"
+      style={{touchAction:'none',userSelect:'none',WebkitUserSelect:'none',WebkitTouchCallout:'none'}}
+      onPointerDown={startPointer} onPointerMove={movePointer} onPointerUp={stopPointer} onPointerCancel={stopPointer} onLostPointerCapture={stopPointer}
+      onContextMenu={e=>e.preventDefault()}>
+      <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true" className="pointer-events-none block h-full w-full">
+        {strokes.map((line,i)=><polyline key={i} points={line.map(p=>p.join(',')).join(' ')} fill="none" stroke="#111827" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round"/>)}
+      </svg>
+    </div>
     <Button className="mt-1" type="button" variant="ghost" size="sm" disabled={disabled||!strokes.length} onClick={()=>{active.current=null;paths.current=[];onChange([]);}}>Effacer la signature</Button>
   </div>;
 }
