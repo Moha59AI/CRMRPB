@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase';
 import type { Lead, LeadStatus } from '@/types';
 import { getWorkspaceId } from '@/services/workspace';
 import { isAcquisitionSource } from '@/features/leads/acquisition-source';
+import { LP_FILTER, LP_PATH, SITE_EVENTS } from '@/features/leads/site-attribution';
 
 export async function fetchLeads(params: {
   search?: string;
@@ -45,7 +46,12 @@ export async function fetchLeads(params: {
       const s = params.search.trim();
       query = query.or(`first_name.ilike.%${s}%,last_name.ilike.%${s}%,phone.ilike.%${s}%,email.ilike.%${s}%,address.ilike.%${s}%,postal_code.ilike.%${s}%,city.ilike.%${s}%,intervention_address.ilike.%${s}%,intervention_postal_code.ilike.%${s}%,intervention_city.ilike.%${s}%,vehicle_registration.ilike.%${s}%,onify_reference.ilike.%${s}%`);
     }
-    if (params.source?.startsWith('acquisition:')) {
+    if (params.source === LP_FILTER) {
+      query = query.eq('source', 'webhook')
+        .eq('raw_payload->>source', 'site_web')
+        .in('raw_payload->>event_type', SITE_EVENTS)
+        .eq('raw_payload->>page_path', LP_PATH);
+    } else if (params.source?.startsWith('acquisition:')) {
       const channel = params.source.slice('acquisition:'.length);
       if (isAcquisitionSource(channel)) {
         query = channel === 'meta' || channel === 'google_ads'
