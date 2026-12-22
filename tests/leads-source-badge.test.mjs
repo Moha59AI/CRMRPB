@@ -4,7 +4,7 @@ import test from 'node:test';
 
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('les cinq sources commerciales ont des couleurs distinctes sans assimiler un webhook à une pub', async () => {
+test('les six sources commerciales ont des couleurs distinctes sans assimiler un webhook à une pub', async () => {
   const [badge, source] = await Promise.all([
     read('src/features/leads/source-badge.tsx'),
     read('src/features/leads/acquisition-source.ts'),
@@ -12,7 +12,7 @@ test('les cinq sources commerciales ont des couleurs distinctes sans assimiler u
   assert.match(badge, /option.color/);
   assert.match(badge, /whitespace-nowrap/);
   for (const [label, color] of [
-    ['Google', 'emerald'], ['Google Ads', 'blue'], ['Meta', 'violet'],
+    ['Google', 'emerald'], ['Site web', 'cyan'], ['Google Ads', 'blue'], ['Meta', 'violet'],
     ['Parrainage', 'amber'], ['Source inconnue', 'gray'],
   ]) assert.match(source, new RegExp(`label: '${label}'[^]*?dot: 'bg-${color}-`));
   assert.doesNotMatch(source, /source === 'webhook'/);
@@ -51,7 +51,7 @@ test('la source reste visible dans toutes les vues de leads', async () => {
   );
 });
 
-test('la migration marque uniquement les événements de formulaires du site comme Google Ads', async () => {
+test('la première migration des canaux préserve les anciens dossiers et la source technique', async () => {
   const sql = await read('supabase/migrations/20261217143024_lead_acquisition_source.sql');
   assert.match(sql, /new\.acquisition_source is null/);
   assert.match(sql, /new\.source = 'webhook'/);

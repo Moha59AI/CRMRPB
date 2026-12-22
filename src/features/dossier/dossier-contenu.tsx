@@ -26,6 +26,7 @@ import { attenteDuLead } from '@/features/leads/anciennete';
 import { DocumentsClientPanel } from './documents-client-panel';
 import { DevisPilotPanel } from '@/features/billing/devis-pilot-panel';
 import { FacturationClient } from '@/features/billing/facturation-client';
+import { acquisitionSources, displayAcquisitionSource } from '@/features/leads/acquisition-source';
 import { lireAttributionMeta } from '@/features/leads/meta-attribution';
 import { BonRemiseCadeauDialog } from './gift-voucher-dialog';
 import { RendezVousFichePanel } from './rendez-vous-fiche-panel';
@@ -205,6 +206,7 @@ export function DossierContenu({
   }
 
   const conseiller = profiles.find((p) => p.id === lead.assigned_user_id) ?? null;
+  const canal = displayAcquisitionSource(lead.source, lead.acquisition_source);
   const attributionMeta = lead.source === 'meta' ? lireAttributionMeta(lead) : null;
   const lignesDossier: [string, string | null][] = attributionMeta
     ? [
@@ -218,7 +220,7 @@ export function DossierContenu({
         ['En attente depuis', attenteDuLead(lead).libelle],
       ]
     : [
-        ['Source', sourceLabels[lead.source] ?? lead.source],
+        ['Source', canal ? acquisitionSources[canal].label : sourceLabels[lead.source] ?? lead.source],
         ['Campagne', lead.campaign_name],
         ['Reçu le', formatDateTime(lead.received_at || lead.created_at)],
         ['En attente depuis', attenteDuLead(lead).libelle],

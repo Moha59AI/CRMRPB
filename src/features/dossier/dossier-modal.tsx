@@ -12,7 +12,7 @@ import { FicheOverlay, ActionMobile } from '@/features/fiche/fiche-overlay';
 import { LeadPipeline } from '@/features/leads/lead-pipeline';
 import { StatusBadge } from '@/features/leads/status-badge';
 import { SourceBadge } from '@/features/leads/source-badge';
-import { isLpLead } from '@/features/leads/site-attribution';
+import { sitePage } from '@/features/leads/site-attribution';
 import { LIBELLE_VITRAGE, leadName, vehicleLabel } from '@/features/leads/lead-shared';
 import { fetchLeadById, updateLead } from '@/services/leads-service';
 import { useBrouillon, useAvertirSiModifie } from '@/hooks/use-brouillon';
@@ -357,7 +357,7 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
 
       {/* Ce qu'il faut savoir avant de decrocher, sans defiler. */}
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-        {isLpLead(lead) && <SourceBadge source={lead.source} acquisition={lead.acquisition_source} fromLp />}
+        <SourceBadge source={lead.source} acquisition={lead.acquisition_source} page={sitePage(lead)} />
         {lead.phone && (
           <a href={`tel:${lead.phone}`} onClick={appeler}
              className="font-medium text-primary tabular hover:underline">

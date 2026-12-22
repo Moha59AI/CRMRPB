@@ -10,7 +10,7 @@ export type GlassType =
   | 'pare_brise' | 'lunette_arriere' | 'glace_laterale' | 'impact' | 'autre';
 
 export type LeadSource = 'meta' | 'google_ads' | 'webhook' | 'manual' | 'import';
-export type AcquisitionSource = 'google' | 'google_ads' | 'meta' | 'referral' | 'unknown';
+export type AcquisitionSource = 'google' | 'website' | 'google_ads' | 'meta' | 'referral' | 'unknown';
 export type LeadStatus =
   | 'new' | 'to_call' | 'calling' | 'nrp' | 'interested'
   | 'documents_requested' | 'documents_received' | 'onify_processing'

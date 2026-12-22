@@ -63,7 +63,7 @@ import {
 import { leadStageColorStyle, leadStatusColorStyle } from './lead-color-settings';
 import { StatusBadge } from './status-badge';
 import { SourceBadge } from './source-badge';
-import { isLpLead, LP_FILTER } from './site-attribution';
+import { CLASSIC_FILTER, LP_FILTER, sitePage, sitePageLabels } from './site-attribution';
 import { LeadReferrerField } from './lead-referrer-field';
 import { acquisitionSources, acquisitionSourceOptions, isAcquisitionSource } from './acquisition-source';
 import { BulkLeadActions } from './bulk-lead-actions';
@@ -552,7 +552,8 @@ export function LeadsPage() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Toutes sources</SelectItem>
-              <SelectItem value={LP_FILTER}>Site · /lp</SelectItem>
+              <SelectItem value={LP_FILTER}>{sitePageLabels.lp}</SelectItem>
+              <SelectItem value={CLASSIC_FILTER}>{sitePageLabels.classic}</SelectItem>
               {acquisitionSourceOptions.map((value) => (
                 <SelectItem key={value} value={`acquisition:${value}`}>{acquisitionSources[value].label}</SelectItem>
               ))}
@@ -1013,7 +1014,7 @@ export function ListeMobile({
                 </span>
 
                 <span className="mt-1 flex min-w-0 items-center gap-1.5 overflow-hidden">
-                  <SourceBadge source={lead.source} acquisition={lead.acquisition_source} fromLp={isLpLead(lead)}
+                  <SourceBadge source={lead.source} acquisition={lead.acquisition_source} page={sitePage(lead)}
                     className="max-w-[7rem] shrink-0 overflow-hidden truncate px-1.5 py-0 text-[9px]"
                   />
                   <OnifyBadge lead={lead} compact />
@@ -1107,7 +1108,7 @@ function LeadsTable({
         <TableHead className="text-xs">Véhicule</TableHead>
         <TableHead className="text-xs">Vitrage</TableHead>
         <TableHead className="text-xs">Cadeau</TableHead>
-        <TableHead className="text-xs">Source</TableHead>
+        <TableHead className="text-xs">Source et page</TableHead>
         <TableHead className="text-xs">Statut</TableHead>
         <TableHead className="text-xs">Conseiller</TableHead>
         <TableHead className="text-xs text-right">Attente</TableHead>
@@ -1169,7 +1170,7 @@ function LeadsTable({
               {lead.offer || '—'}
             </TableCell>
             <TableCell className="whitespace-nowrap">
-              <SourceBadge source={lead.source} acquisition={lead.acquisition_source} fromLp={isLpLead(lead)} />
+              <SourceBadge source={lead.source} acquisition={lead.acquisition_source} page={sitePage(lead)} />
             </TableCell>
             <TableCell className="whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
               <DropdownMenu>
@@ -1441,7 +1442,7 @@ export function KanbanCard({
       )}
 
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-        <SourceBadge source={lead.source} acquisition={lead.acquisition_source} fromLp={isLpLead(lead)} />
+        <SourceBadge source={lead.source} acquisition={lead.acquisition_source} page={sitePage(lead)} />
         <OnifyBadge lead={lead} compact />
         <span
           className={cn(
@@ -1525,7 +1526,7 @@ export function CompactList({
               <span className={cn('w-[130px] shrink-0 truncate text-xs', lead.glass_type ? 'text-muted-foreground' : 'italic text-faint')}>
                 {vitrageLabel(lead)}
               </span>
-              <SourceBadge source={lead.source} acquisition={lead.acquisition_source} fromLp={isLpLead(lead)} className="shrink-0" />
+              <SourceBadge source={lead.source} acquisition={lead.acquisition_source} page={sitePage(lead)} className="shrink-0" />
               <OnifyBadge lead={lead} compact />
               <StatusBadge status={lead.status} className="shrink-0" />
               <BadgeAttente lead={lead} compact />
