@@ -1,7 +1,7 @@
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { useEffect, useMemo, useState } from 'react';
-import { LogOut, Menu, Search, Activity } from 'lucide-react';
+import { LogOut, Menu, Search, Activity, Baby, Smartphone, Moon, LockKeyhole } from 'lucide-react';
 import { navSections, settingsNavSections, type NavSection } from '@/config/navigation';
 import { cheminAutorise } from '@/config/permissions';
 import { SelecteurTheme } from '@/components/SelecteurTheme';
@@ -24,7 +24,12 @@ import { ImpersonationBanner } from '@/features/auth/impersonation-banner';
 export function AppLayout() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { profile, impersonation, signOut } = useAuth();
+  const { user, profile, impersonation, signOut } = useAuth();
+  const accesPersonnel = user?.id === '53af8921-5180-4603-bd49-3cf070547d03'
+    && profile?.id === user.id && profile.role === 'admin'
+    && !impersonation && !profile.dans_zone_test;
+  const dodoOuvert = accesPersonnel && location.pathname === '/today'
+    && new URLSearchParams(location.search).get('module') === 'dodo';
   const estMobile = useEstMobile();
   useTitrePage();
   useLeadColorTheme();
@@ -36,10 +41,14 @@ export function AppLayout() {
       .map((s) => ({ ...s, items: s.items.filter(
         (i) => cheminAutorise(i.path, profile?.role ?? null, profile?.dans_zone_test),
       ) }))
-      .filter((s) => s.items.length > 0),
+      .filter((s) => s.items.length > 0)
+      .concat(accesPersonnel ? [{
+        titre: 'Personnel',
+        items: [{ label: 'Babyphone', icon: Moon, path: '/today?module=dodo', description: 'Dodo · espace privé' }],
+      }] : []),
     // L'espace de travail compte autant que le role : basculer dans la zone
     // de test doit faire apparaitre ses modules, et en sortir les retirer.
-    [profile?.role, profile?.dans_zone_test]
+    [accesPersonnel, profile?.role, profile?.dans_zone_test]
   );
   const sectionsRecherche = useMemo(() => {
     const cheminsDejaPresents = new Set<string>();
@@ -72,7 +81,7 @@ export function AppLayout() {
 
   // Le tiroir se ferme au changement de page : sur telephone il recouvre
   // l'ecran, le laisser ouvert cacherait la page qu'on vient d'atteindre.
-  useEffect(() => setTiroirOuvert(false), [location.pathname]);
+  useEffect(() => setTiroirOuvert(false), [location.pathname, location.search]);
 
   const initials = [
     profile?.first_name?.[0] ?? '',
@@ -85,6 +94,7 @@ export function AppLayout() {
   };
 
   const isActive = (path: string) => {
+    if (dodoOuvert) return path === '/today?module=dodo';
     if (path === '/settings' || path === '/finance') return location.pathname === path;
     return location.pathname.startsWith(path);
   };
@@ -190,7 +200,7 @@ export function AppLayout() {
             navigation ni le reste du CRM. La cle de reinitialisation est le
             chemin courant, pour repartir d'un etat sain en changeant de page. */}
         <ErrorBoundary
-          resetKey={location.pathname}
+          resetKey={location.pathname + location.search}
           titre="Cet écran n'a pas pu s'afficher"
           message="Le reste du CRM reste utilisable. Réessayez, ou passez à un autre écran."
         >
@@ -202,7 +212,7 @@ export function AppLayout() {
             className="app-route-transition flex min-h-0 flex-1 flex-col overflow-hidden"
             data-crm-module-shell
           >
-            <Outlet />
+            {dodoOuvert ? <BabyphonePersonnel /> : <Outlet />}
           </div>
         </ErrorBoundary>
 
@@ -316,5 +326,33 @@ function TiroirNavigation({
         </div>
       </div>
     </div>
+  );
+}
+
+function BabyphonePersonnel() {
+  const origine = 'https://dodo-babyphone.mohaa-59.chatgpt.site/';
+  return (
+    <section className="flex-1 overflow-y-auto p-4 sm:p-8">
+      <div className="mx-auto max-w-xl rounded-3xl bg-[#191529] p-6 text-white shadow-sm sm:p-8">
+        <div className="flex items-center gap-2 text-sm text-violet-200">
+          <LockKeyhole className="h-4 w-4" /> Espace personnel
+        </div>
+        <h1 className="mt-4 text-3xl font-semibold">Dodo · Babyphone</h1>
+        <p className="mt-2 text-base text-violet-100">Démarre la caméra sur le téléphone bébé, puis rejoins la session depuis le téléphone parent.</p>
+        <div className="my-6 grid gap-3">
+          {([
+            ['baby', Baby, 'Téléphone bébé', 'Caméra et micro de la chambre'],
+            ['parent', Smartphone, 'Téléphone parent', 'Écouter et voir en direct'],
+          ] as const).map(([mode, Icon, titre, aide]) => (
+            <a key={mode} href={origine + '?mode=' + mode} target="_blank" rel="noopener noreferrer"
+              className="flex items-center gap-4 rounded-2xl border border-white/15 bg-white/10 p-4 hover:bg-white/15">
+              <Icon className="h-7 w-7 text-violet-200" />
+              <span><strong className="block">{titre}</strong><span className="text-sm text-violet-100">{aide}</span></span>
+            </a>
+          ))}
+        </div>
+        <p className="text-sm leading-6 text-violet-100">Dodo s’ouvre dans un nouvel onglet réservé à ton compte ChatGPT. Garde Dodo au premier plan sur les deux appareils. En cas de coupure, vérifie directement la chambre.</p>
+      </div>
+    </section>
   );
 }
