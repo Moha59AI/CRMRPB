@@ -1,7 +1,7 @@
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
-import { useEffect, useMemo, useState } from 'react';
-import { LogOut, Menu, Search, Activity, Baby, Smartphone, Moon, LockKeyhole } from 'lucide-react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { LogOut, Menu, Search, Activity, Moon } from 'lucide-react';
 import { navSections, settingsNavSections, type NavSection } from '@/config/navigation';
 import { cheminAutorise } from '@/config/permissions';
 import { SelecteurTheme } from '@/components/SelecteurTheme';
@@ -20,6 +20,8 @@ import { useLeadColorTheme } from '@/features/leads/use-lead-color-theme';
 import { CRMCommandPalette } from '@/components/CRMCommandPalette';
 import { DesktopTopHeader } from '@/components/DesktopTopHeader';
 import { ImpersonationBanner } from '@/features/auth/impersonation-banner';
+
+const BabyphonePersonnel = lazy(() => import('@/features/babyphone'));
 
 export function AppLayout() {
   const location = useLocation();
@@ -212,7 +214,7 @@ export function AppLayout() {
             className="app-route-transition flex min-h-0 flex-1 flex-col overflow-hidden"
             data-crm-module-shell
           >
-            {dodoOuvert ? <BabyphonePersonnel /> : <Outlet />}
+            {dodoOuvert ? <Suspense fallback={<div className="p-6">Ouverture du babyphone…</div>}><BabyphonePersonnel /></Suspense> : <Outlet />}
           </div>
         </ErrorBoundary>
 
@@ -326,33 +328,5 @@ function TiroirNavigation({
         </div>
       </div>
     </div>
-  );
-}
-
-function BabyphonePersonnel() {
-  const origine = 'https://dodo-babyphone.mohaa-59.chatgpt.site/';
-  return (
-    <section className="flex-1 overflow-y-auto p-4 sm:p-8">
-      <div className="mx-auto max-w-xl rounded-3xl bg-[#191529] p-6 text-white shadow-sm sm:p-8">
-        <div className="flex items-center gap-2 text-sm text-violet-200">
-          <LockKeyhole className="h-4 w-4" /> Espace personnel
-        </div>
-        <h1 className="mt-4 text-3xl font-semibold">Dodo · Babyphone</h1>
-        <p className="mt-2 text-base text-violet-100">Démarre la caméra sur le téléphone bébé, puis rejoins la session depuis le téléphone parent.</p>
-        <div className="my-6 grid gap-3">
-          {([
-            ['baby', Baby, 'Téléphone bébé', 'Caméra et micro de la chambre'],
-            ['parent', Smartphone, 'Téléphone parent', 'Écouter et voir en direct'],
-          ] as const).map(([mode, Icon, titre, aide]) => (
-            <a key={mode} href={origine + '?mode=' + mode} target="_blank" rel="noopener noreferrer"
-              className="flex items-center gap-4 rounded-2xl border border-white/15 bg-white/10 p-4 hover:bg-white/15">
-              <Icon className="h-7 w-7 text-violet-200" />
-              <span><strong className="block">{titre}</strong><span className="text-sm text-violet-100">{aide}</span></span>
-            </a>
-          ))}
-        </div>
-        <p className="text-sm leading-6 text-violet-100">Dodo s’ouvre dans un nouvel onglet réservé à ton compte ChatGPT. Garde Dodo au premier plan sur les deux appareils. En cas de coupure, vérifie directement la chambre.</p>
-      </div>
-    </section>
   );
 }
