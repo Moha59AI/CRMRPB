@@ -81,7 +81,7 @@ const TYPE_ACTION_LIBELLE: Record<string, string> = {
   call_outbound: 'Appel',
   call_inbound: 'Appel reçu',
   call_missed: 'Appel manqué',
-  sms_outbound: 'SMS envoyé',
+  sms_outbound: 'Trace SMS',
   sms_inbound: 'SMS reçu',
   email_outbound: 'Email envoyé',
   email_inbound: 'Email reçu',

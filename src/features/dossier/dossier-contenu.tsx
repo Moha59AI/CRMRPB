@@ -138,7 +138,9 @@ export function DossierContenu({
       evenements.push({
         cle: `c-${c.id}`, date: c.created_at,
         icone: ICONE_COMM[c.type] ?? MessageSquare,
-        titre: LIBELLE_COMM[c.type] ?? c.type,
+        titre: c.provider === 'demo' && c.type !== 'note'
+          ? (c.type === 'sms_outbound' ? 'SMS enregistré (non vérifié)' : (LIBELLE_COMM[c.type] ?? c.type) + ' (non vérifié)')
+          : LIBELLE_COMM[c.type] ?? c.type,
         detail: c.content,
       });
     }

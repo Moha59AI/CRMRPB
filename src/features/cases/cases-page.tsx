@@ -2096,11 +2096,11 @@ function CaseDetailSheet({
                             <MessageSquare className="h-4 w-4 text-muted-foreground" />
                           )}
                           <span className="text-sm font-medium text-foreground">
-                            {commTypeLabels[c.type] ?? c.type}
+                            {c.provider === 'demo' && c.type === 'sms_outbound' ? 'SMS enregistré' : commTypeLabels[c.type] ?? c.type}
                           </span>
                         </div>
                         <Badge variant="outline" className="rounded-full text-[10px]">
-                          {commStatusLabels[c.status] ?? c.status}
+                          {c.provider === 'demo' && c.type !== 'note' ? 'Non vérifié' : commStatusLabels[c.status] ?? c.status}
                         </Badge>
                       </div>
                       {c.content && <p className="mt-2 text-sm text-muted-foreground line-clamp-2">{c.content}</p>}

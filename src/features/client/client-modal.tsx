@@ -694,7 +694,9 @@ function SuiviRelationClient({
       id: `communication-${c.id}`,
       date: c.created_at,
       icone: ICONE_COMMUNICATION[c.type] ?? MessageSquare,
-      titre: LIBELLE_COMMUNICATION[c.type] ?? 'Échange',
+      titre: c.provider === 'demo' && c.type !== 'note'
+          ? (c.type === 'sms_outbound' ? 'SMS enregistré (non vérifié)' : (LIBELLE_COMMUNICATION[c.type] ?? 'Échange') + ' (non vérifié)')
+          : LIBELLE_COMMUNICATION[c.type] ?? 'Échange',
       detail: c.content,
       leadId: c.lead_id,
     })),

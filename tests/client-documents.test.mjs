@@ -209,8 +209,8 @@ test('la relance SMS renouvelle le lien sans perdre les documents deja recus', a
   assert.match(service, /renew_client_document_request_link/);
   assert.match(panel, /Relancer par SMS/);
   assert.match(panel, /documentReminderMessage/);
-  assert.match(panel, /createCommunication/);
-  assert.match(panel, /status: 'sent'/);
+  assert.match(panel, /journaliserPreparationContact/);
+  assert.doesNotMatch(panel, /status: 'sent'/);
   assert.match(message, /il nous manque encore/);
   assert.match(message, /Relais Pare-Brise/);
 });

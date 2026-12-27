@@ -10,7 +10,7 @@
 
 import { supabase } from '@/lib/supabase';
 import type { LeadStatus } from '@/types';
-import { createCommunication, createNote } from '@/services/activity-service';
+import { journaliserPreparationContact, createNote } from '@/services/activity-service';
 
 export type UrgencyLevel = 'urgent' | 'due' | 'upcoming';
 export type PriorityLevel = 'urgent' | 'haute' | 'normale' | 'faible';
@@ -223,29 +223,15 @@ export async function marquerRelanceTraitee(relance: Relance): Promise<void> {
 }
 
 /**
- * Journalise une action sortante. Le trigger sur `communications` met à jour
- * `attempt_count` et `last_contacted_at` du lead.
+ * Journalise une préparation de contact, jamais un envoi ou un décroché
+ * déduit de l'ouverture d'une application externe.
  */
 export async function journaliserAction(
   relance: Relance,
   type: 'call_outbound' | 'sms_outbound' | 'email_outbound',
   contenu: string
 ): Promise<void> {
-  if (!relance.leadId) return;
-
-  // Toutes les communications doivent passer par le service central : il
-  // renseigne le workspace et l'utilisateur attendus par les politiques RLS.
-  // Une insertion directe fonctionne visuellement jusqu'au premier envoi,
-  // puis Supabase refuse la ligne car workspace_id est obligatoire.
-  const { error } = await createCommunication({
-    lead_id: relance.leadId,
-    type,
-    direction: 'outbound',
-    status: type === 'call_outbound' ? 'answered' : 'sent',
-    content: contenu,
-  });
-
-  if (error) throw new Error(error);
+  await journaliserPreparationContact({ leadId: relance.leadId, type, contenu });
 }
 
 /**

@@ -25,7 +25,7 @@ import { fetchProfiles } from '@/services/profiles-service';
 import { useAuth } from '@/features/auth/auth-context';
 import { cheminAutorise } from '@/config/permissions';
 import { fetchReglagesEntreprise } from '@/services/admin-service';
-import { createCommunication } from '@/services/activity-service';
+import { journaliserPreparationContact } from '@/services/activity-service';
 import { enregistrerResultatAppel } from '@/services/relances-service';
 import { messageNrp } from '@/features/relances/message-nrp';
 import { prepareClientDocumentRequest } from '@/services/client-documents-service';
@@ -228,11 +228,8 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
 
   const journaliser = (type: 'call_outbound' | 'sms_outbound', contenu: string) => {
     if (!leadId) return;
-    createCommunication({
-      lead_id: leadId, type, direction: 'outbound',
-      status: type === 'call_outbound' ? 'answered' : 'sent', content: contenu,
-    })
-      .then(() => queryClient.invalidateQueries({ queryKey: ['lead-communications', leadId] }))
+    journaliserPreparationContact({ leadId, type, contenu })
+      .then(() => queryClient.invalidateQueries({ queryKey: ['lead-notes', leadId] }))
       .catch((e: Error) => toast.error(e.message));
   };
 

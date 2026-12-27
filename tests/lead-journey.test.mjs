@@ -138,8 +138,8 @@ test('les resultats d appel utilisent le meme vocabulaire', async () => {
 test('le journal SMS des relances renseigne le workspace requis par RLS', async () => {
   const relancesService = await read('src/services/relances-service.ts');
 
-  assert.match(relancesService, /import \{ createCommunication, createNote \} from '@\/services\/activity-service'/);
-  assert.match(relancesService, /const \{ error \} = await createCommunication\(\{/);
+  assert.match(relancesService, /import \{ journaliserPreparationContact, createNote \} from '@\/services\/activity-service'/);
+  assert.match(relancesService, /await journaliserPreparationContact\(\{/);
   assert.doesNotMatch(
     relancesService,
     /supabase\.from\('communications'\)\.insert\(\{/,

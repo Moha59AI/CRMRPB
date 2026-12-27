@@ -26,6 +26,31 @@ export async function createNote(note: Partial<Note>): Promise<{ error: string |
   return { error: null, note: data as Note };
 }
 
+/**
+ * A native tel:/sms: link requests an action; the browser cannot know whether
+ * the call connected or the SMS was actually sent. Keep the trace in notes,
+ * not communications: the communications trigger updates last_contacted_at.
+ */
+export async function journaliserPreparationContact(params: {
+  leadId?: string | null;
+  contactId?: string | null;
+  type: 'call_outbound' | 'sms_outbound' | 'email_outbound';
+  contenu: string;
+}): Promise<void> {
+  if (!params.leadId && !params.contactId) return;
+  const libelle = params.type === 'call_outbound'
+    ? 'Ouverture du téléphone — appel non vérifié'
+    : params.type === 'sms_outbound'
+      ? 'SMS préparé — envoi non vérifié'
+      : 'Email préparé — envoi non vérifié';
+  const { error, note } = await createNote({
+    lead_id: params.leadId ?? null,
+    contact_id: params.contactId ?? null,
+    content: [libelle, params.contenu.trim()].filter(Boolean).join(' : '),
+  });
+  if (error || !note) throw new Error(error ?? 'La préparation n’a pas pu être journalisée.');
+}
+
 export async function fetchActivities(params: { limit?: number }): Promise<Activity[]> {
   let query = supabase.from('activities').select('*').order('created_at', { ascending: false });
   if (params.limit) query = query.limit(params.limit);

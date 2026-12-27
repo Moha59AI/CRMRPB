@@ -15,7 +15,7 @@ import {
   clientDocumentFiles, createClientDocumentRequest, fetchClientDocumentRequests,
   renewClientDocumentRequestLink,
 } from '@/services/client-documents-service';
-import { createCommunication } from '@/services/activity-service';
+import { journaliserPreparationContact } from '@/services/activity-service';
 import type { Lead } from '@/types';
 import { ClaimDeclarationStaffPanel } from '@/features/claim-declarations/claim-declarations';
 import { StaffDocumentIndexer } from './staff-document-indexer';
@@ -49,20 +49,18 @@ export function DocumentsClientPanel({ lead }: { lead: Lead }) {
 
       const renewed = await renewClientDocumentRequestLink(current.id);
       const message = documentReminderMessage(lead, renewed.url, current.items);
-      const journal = await createCommunication({
-        lead_id: lead.id,
-        type: 'sms_outbound',
-        direction: 'outbound',
-        status: 'sent',
-        content: message,
-      });
-
-      return { ...renewed, message, journalError: journal.error };
+      let journalError: string | null = null;
+      try {
+        await journaliserPreparationContact({ leadId: lead.id, type: 'sms_outbound', contenu: message });
+      } catch (error) {
+        journalError = (error as Error).message;
+      }
+      return { ...renewed, message, journalError };
     },
     onSuccess: (renewed) => {
       setLatestUrl(renewed.url);
       queryClient.invalidateQueries({ queryKey: ['client-document-request', lead.id] });
-      queryClient.invalidateQueries({ queryKey: ['lead-communications', lead.id] });
+      queryClient.invalidateQueries({ queryKey: ['lead-notes', lead.id] });
       queryClient.invalidateQueries({ queryKey: ['communications'] });
       if (renewed.journalError) {
         toast.warning('Le SMS est prêt, mais la relance n’a pas pu être ajoutée à l’historique.');
@@ -84,6 +82,9 @@ export function DocumentsClientPanel({ lead }: { lead: Lead }) {
     const firstName = lead.first_name?.trim();
     const message = `Bonjour${firstName ? ` ${firstName}` : ''}, vous pouvez déposer vos documents pour votre dossier pare-brise ici : ${url} — Relais Pare-Brise`;
     window.location.href = `sms:${lead.phone}?body=${encodeURIComponent(message)}`;
+    void journaliserPreparationContact({ leadId: lead.id, type: 'sms_outbound', contenu: message })
+      .then(() => queryClient.invalidateQueries({ queryKey: ['lead-notes', lead.id] }))
+      .catch((error: Error) => toast.warning(error.message));
   };
 
   if (requests.isLoading) {

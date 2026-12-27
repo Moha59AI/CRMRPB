@@ -24,7 +24,7 @@ import type {
   Communication, SmsTemplate, Lead, Contact,
   CommunicationType, CommunicationStatus,
 } from '@/types';
-import { createCommunication, createSmsTemplate, fetchCommunications, fetchSmsTemplates } from '@/services/activity-service';
+import { createCommunication, createSmsTemplate, fetchCommunications, fetchSmsTemplates, journaliserPreparationContact } from '@/services/activity-service';
 import { fetchContacts } from '@/services/contacts-service';
 import { fetchLeads } from '@/services/leads-service';
 
@@ -218,11 +218,11 @@ export function CommunicationsPage() {
       <div className="grid grid-cols-2 gap-2 gutter-x border-b border-border py-3 sm:flex sm:flex-wrap sm:items-center">
         <Button size="sm" className="w-full justify-center rounded-full sm:w-auto" onClick={() => setCallOpen(true)}>
           <Phone className="mr-2 h-4 w-4" />
-          Appeler
+          Déclarer un appel
         </Button>
         <Button size="sm" className="w-full justify-center rounded-full sm:w-auto" onClick={() => setSmsOpen(true)}>
           <MessageSquare className="mr-2 h-4 w-4" />
-          Envoyer un SMS
+          Préparer un SMS
         </Button>
         <Button size="sm" className="w-full justify-center rounded-full sm:w-auto" onClick={() => setNoteOpen(true)}>
           <StickyNote className="mr-2 h-4 w-4" />
@@ -321,7 +321,7 @@ export function CommunicationsPage() {
                 </Button>
                 <Button size="sm" className="rounded-full" onClick={() => setSmsOpen(true)}>
                   <MessageSquare className="mr-2 h-4 w-4" />
-                  Envoyer un SMS
+                  Préparer un SMS
                 </Button>
               </div>
             </div>
@@ -366,6 +366,7 @@ export function CommunicationsPage() {
 function CommunicationRow({ comm, name }: { comm: Communication; name: string | null }) {
   const { Icon, className: iconClass } = typeIcon(comm.type);
   const isOutbound = comm.direction === 'outbound';
+  const nonVerifie = comm.provider === 'demo' && comm.type !== 'note';
   const DirIcon = isOutbound ? ArrowUpRight : ArrowDownLeft;
 
   return (
@@ -380,7 +381,7 @@ function CommunicationRow({ comm, name }: { comm: Communication; name: string | 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="text-sm font-medium text-foreground">
-              {commTypeLabels[comm.type] ?? comm.type}
+              {nonVerifie && comm.type === 'sms_outbound' ? 'SMS enregistré' : commTypeLabels[comm.type] ?? comm.type}
             </span>
             <span
               className="inline-flex items-center gap-0.5 text-xs text-muted-foreground"
@@ -415,8 +416,8 @@ function CommunicationRow({ comm, name }: { comm: Communication; name: string | 
 
         {/* Status */}
         <div className="shrink-0">
-          <Badge variant="outline" className={`rounded-full text-[10px] font-medium ${statusBadgeClass(comm.status)}`}>
-            {commStatusLabels[comm.status] ?? comm.status}
+          <Badge variant="outline" className={`rounded-full text-[10px] font-medium ${statusBadgeClass(nonVerifie ? 'pending' : comm.status)}`}>
+            {nonVerifie ? 'Non vérifié' : commStatusLabels[comm.status] ?? comm.status}
           </Badge>
         </div>
       </div>
@@ -475,7 +476,7 @@ function CallDialog({
   const queryClient = useQueryClient();
   const [target, setTarget] = useState('');
   const [phone, setPhone] = useState('');
-  const [result, setResult] = useState<'answered' | 'no_answer' | 'voicemail'>('answered');
+  const [result, setResult] = useState<'' | 'answered' | 'no_answer' | 'voicemail'>('');
   const [duration, setDuration] = useState('0');
   const [notes, setNotes] = useState('');
 
@@ -484,13 +485,14 @@ function CallDialog({
   const reset = () => {
     setTarget('');
     setPhone('');
-    setResult('answered');
+    setResult('');
     setDuration('0');
     setNotes('');
   };
 
   const mutation = useMutation({
     mutationFn: async () => {
+      if (!result) throw new Error('Choisissez le résultat réel de l’appel.');
       const parsed = parseOption(target);
       const durationSeconds = Math.max(0, parseInt(duration, 10) || 0);
 
@@ -523,7 +525,7 @@ function CallDialog({
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['communications'] });
-      toast.success(result === 'answered' ? 'Appel enregistré' : 'Appel enregistré (mode démo)');
+      toast.success('Résultat déclaré. Non vérifié par la téléphonie.');
       reset();
       onOpenChange(false);
     },
@@ -544,7 +546,7 @@ function CallDialog({
         <DialogHeader>
           <DialogTitle>Enregistrer un appel</DialogTitle>
           <DialogDescription>
-            Journalisez un appel sortant. En mode démo, l'appel n'est pas réellement passé.
+            Déclarez le résultat d’un appel déjà passé. Le CRM ne le vérifie pas auprès de l’opérateur.
           </DialogDescription>
         </DialogHeader>
 
@@ -585,7 +587,7 @@ function CallDialog({
               <Label className="text-sm">Résultat de l'appel</Label>
               <Select value={result} onValueChange={(v) => setResult(v as typeof result)}>
                 <SelectTrigger className="rounded-lg">
-                  <SelectValue />
+                  <SelectValue placeholder="Choisir le résultat" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="answered">Répondu</SelectItem>
@@ -624,7 +626,7 @@ function CallDialog({
           <Button variant="ghost" className="rounded-full" onClick={() => onOpenChange(false)}>
             Annuler
           </Button>
-          <Button className="rounded-full" disabled={mutation.isPending} onClick={handleSubmit}>
+          <Button className="rounded-full" disabled={mutation.isPending || !result} onClick={handleSubmit}>
             {mutation.isPending ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : (
@@ -677,25 +679,29 @@ function SmsDialog({
   const mutation = useMutation({
     mutationFn: async () => {
       const parsed = parseOption(target);
-      const base: Partial<Communication> = {
+      const person = parsed?.kind === 'lead'
+        ? leads.find(l => l.id === parsed.id)
+        : parsed?.kind === 'contact' ? contacts.find(c => c.id === parsed.id) : null;
+      const number = (parsed ? person?.phone : phone)?.replace(/[^+0-9]/g, '');
+      if (!number || !/^\+?\d{6,15}$/.test(number)) {
+        throw new Error('Aucun numéro valide pour ce destinataire.');
+      }
+      await journaliserPreparationContact({
+        leadId: parsed?.kind === 'lead' ? parsed.id : null,
+        contactId: parsed?.kind === 'contact' ? parsed.id : null,
         type: 'sms_outbound',
-        direction: 'outbound',
-        status: 'sent',
-        content: message,
-      };
-      if (parsed?.kind === 'contact') base.contact_id = parsed.id;
-      if (parsed?.kind === 'lead') base.lead_id = parsed.id;
-      const res = await createCommunication(base);
-      if (res.error) throw new Error(res.error);
-      return res;
+        contenu: message,
+      });
+      return { number, body: message };
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['communications'] });
-      toast.success('SMS envoyé (mode démo)');
+    onSuccess: ({ number, body }) => {
+      queryClient.invalidateQueries({ queryKey: ['lead-notes'] });
+      toast.success('SMS préparé. Confirmez l’envoi dans votre messagerie.');
       reset();
       onOpenChange(false);
+      window.location.href = `sms:${number}?body=${encodeURIComponent(body)}`;
     },
-    onError: (err) => toast.error((err as Error)?.message || "Erreur d'envoi du SMS"),
+    onError: (err) => toast.error((err as Error)?.message || "Erreur de préparation du SMS"),
   });
 
   const handleSubmit = () => {
@@ -716,9 +722,9 @@ function SmsDialog({
     <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) reset(); }}>
       <DialogContent className="max-w-lg sm:rounded-xl">
         <DialogHeader>
-          <DialogTitle>Envoyer un SMS</DialogTitle>
+          <DialogTitle>Préparer un SMS</DialogTitle>
           <DialogDescription>
-            En mode démo, le SMS est enregistré en base mais n'est pas réellement envoyé.
+            Le message s’ouvre dans votre application SMS. Aucun envoi n’est confirmé par le CRM.
           </DialogDescription>
         </DialogHeader>
 
@@ -749,6 +755,7 @@ function SmsDialog({
             <Input
               placeholder="Ex : 06 12 34 56 78"
               value={phone}
+              disabled={!!target}
               onChange={(e) => setPhone(e.target.value)}
               className="rounded-lg"
             />
@@ -796,7 +803,7 @@ function SmsDialog({
             ) : (
               <MessageSquare className="mr-2 h-4 w-4" />
             )}
-            Envoyer
+            Ouvrir la messagerie
           </Button>
         </DialogFooter>
       </DialogContent>
