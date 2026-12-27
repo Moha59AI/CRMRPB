@@ -60,12 +60,14 @@ export function DocumentsClientPanel({ lead }: { lead: Lead }) {
     onSuccess: (renewed) => {
       setLatestUrl(renewed.url);
       queryClient.invalidateQueries({ queryKey: ['client-document-request', lead.id] });
-      queryClient.invalidateQueries({ queryKey: ['lead-notes', lead.id] });
+      queryClient.invalidateQueries({ queryKey: ['lead-communications', lead.id] });
+      queryClient.invalidateQueries({ queryKey: ['relances'] });
+      queryClient.invalidateQueries({ queryKey: ['relances-compteurs'] });
       queryClient.invalidateQueries({ queryKey: ['communications'] });
       if (renewed.journalError) {
         toast.warning('Le SMS est prêt, mais la relance n’a pas pu être ajoutée à l’historique.');
       } else {
-        toast.success('Relance documentaire prête à envoyer');
+        toast.success('SMS déclaré envoyé. Vérifiez l’envoi dans votre messagerie.');
       }
       window.location.href = `sms:${lead.phone}?body=${encodeURIComponent(renewed.message)}`;
     },
@@ -83,7 +85,12 @@ export function DocumentsClientPanel({ lead }: { lead: Lead }) {
     const message = `Bonjour${firstName ? ` ${firstName}` : ''}, vous pouvez déposer vos documents pour votre dossier pare-brise ici : ${url} — Relais Pare-Brise`;
     window.location.href = `sms:${lead.phone}?body=${encodeURIComponent(message)}`;
     void journaliserPreparationContact({ leadId: lead.id, type: 'sms_outbound', contenu: message })
-      .then(() => queryClient.invalidateQueries({ queryKey: ['lead-notes', lead.id] }))
+      .then(() => {
+        queryClient.invalidateQueries({ queryKey: ['lead-communications', lead.id] });
+        queryClient.invalidateQueries({ queryKey: ['communications'] });
+        queryClient.invalidateQueries({ queryKey: ['relances'] });
+        queryClient.invalidateQueries({ queryKey: ['relances-compteurs'] });
+      })
       .catch((error: Error) => toast.warning(error.message));
   };
 

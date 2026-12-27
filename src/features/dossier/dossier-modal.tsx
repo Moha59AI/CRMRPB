@@ -229,7 +229,16 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
   const journaliser = (type: 'call_outbound' | 'sms_outbound', contenu: string) => {
     if (!leadId) return;
     journaliserPreparationContact({ leadId, type, contenu })
-      .then(() => queryClient.invalidateQueries({ queryKey: ['lead-notes', leadId] }))
+      .then(() => {
+        queryClient.invalidateQueries({ queryKey: ['lead-notes', leadId] });
+        if (type === 'sms_outbound') {
+          queryClient.invalidateQueries({ queryKey: ['lead-communications', leadId] });
+          queryClient.invalidateQueries({ queryKey: ['lead', leadId] });
+          queryClient.invalidateQueries({ queryKey: ['communications'] });
+          queryClient.invalidateQueries({ queryKey: ['relances'] });
+          queryClient.invalidateQueries({ queryKey: ['relances-compteurs'] });
+        }
+      })
       .catch((e: Error) => toast.error(e.message));
   };
 
@@ -241,7 +250,9 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
 
   const ouvrirSms = () => {
     const numero = lead?.phone?.replace(/[^+0-9]/g, '');
-    if (numero) window.location.href = `sms:${numero}`;
+    if (!numero) return;
+    window.location.href = `sms:${numero}`;
+    journaliser('sms_outbound', 'SMS depuis la fiche');
   };
 
   /**

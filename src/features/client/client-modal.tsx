@@ -33,7 +33,7 @@ import {
   fetchSuiviClient,
 } from '@/services/contacts-service';
 import { fetchAffairesByContactId } from '@/services/affaires-service';
-import { createNote } from '@/services/activity-service';
+import { createNote, journaliserPreparationContact } from '@/services/activity-service';
 import { etatApresRetour, etatVersFiche } from '@/features/dossier/dossier-constants';
 import { ClientDocumentHistory } from '@/features/client-documents/client-document-history';
 import { FacturationClient } from '@/features/billing/facturation-client';
@@ -248,7 +248,16 @@ export function ClientModal({ pleinePage }: { pleinePage?: boolean }) {
     : '';
 
   const appeler = () => { if (client?.phone) window.location.href = `tel:${client.phone}`; };
-  const sms = () => { if (client?.phone) window.location.href = `sms:${client.phone}`; };
+  const sms = () => {
+    if (!client?.phone) return;
+    window.location.href = `sms:${client.phone}`;
+    void journaliserPreparationContact({ contactId: client.id, type: 'sms_outbound', contenu: 'SMS depuis la fiche client' })
+      .then(() => {
+        queryClient.invalidateQueries({ queryKey: ['client-suivi', contactId] });
+        queryClient.invalidateQueries({ queryKey: ['communications'] });
+      })
+      .catch((error: Error) => toast.error(error.message));
+  };
   const email = () => { if (client?.email) window.location.href = `mailto:${client.email}`; };
 
   if (isError || (!isLoading && !client)) {
@@ -694,7 +703,9 @@ function SuiviRelationClient({
       id: `communication-${c.id}`,
       date: c.created_at,
       icone: ICONE_COMMUNICATION[c.type] ?? MessageSquare,
-      titre: c.provider === 'demo' && c.type !== 'note'
+      titre: c.provider === 'manual_sms' && c.type === 'sms_outbound'
+          ? 'SMS envoyé (déclaré)'
+          : c.provider === 'demo' && c.type !== 'note'
           ? (c.type === 'sms_outbound' ? 'SMS enregistré (non vérifié)' : (LIBELLE_COMMUNICATION[c.type] ?? 'Échange') + ' (non vérifié)')
           : LIBELLE_COMMUNICATION[c.type] ?? 'Échange',
       detail: c.content,

@@ -27,22 +27,36 @@ export async function createNote(note: Partial<Note>): Promise<{ error: string |
 }
 
 /**
- * A native tel:/sms: link requests an action; the browser cannot know whether
- * the call connected or the SMS was actually sent. Keep the trace in notes,
- * not communications: the communications trigger updates last_contacted_at.
+ * Relais Pare-Brise counts opening the native SMS composer as a declared
+ * commercial send. No SMS provider is connected: never mark it delivered.
+ * Opening a telephone or email app is still only an unverified preparation.
  */
 export async function journaliserPreparationContact(params: {
   leadId?: string | null;
   contactId?: string | null;
   type: 'call_outbound' | 'sms_outbound' | 'email_outbound';
   contenu: string;
+  telephone?: string | null;
 }): Promise<void> {
+  if (params.type === 'sms_outbound') {
+    if (!params.leadId && !params.contactId && !params.telephone) return;
+    const texte = params.contenu.trim() || 'SMS depuis le CRM';
+    const { error, comm } = await createCommunication({
+      lead_id: params.leadId ?? null,
+      contact_id: params.contactId ?? null,
+      type: 'sms_outbound',
+      direction: 'outbound',
+      status: 'sent',
+      content: !params.leadId && !params.contactId && params.telephone
+        ? `Destination : ${params.telephone} — ${texte}` : texte,
+    }, 'manual_sms');
+    if (error || !comm) throw new Error(error ?? 'Le SMS déclaré n’a pas pu être journalisé.');
+    return;
+  }
   if (!params.leadId && !params.contactId) return;
   const libelle = params.type === 'call_outbound'
     ? 'Ouverture du téléphone — appel non vérifié'
-    : params.type === 'sms_outbound'
-      ? 'SMS préparé — envoi non vérifié'
-      : 'Email préparé — envoi non vérifié';
+    : 'Email préparé — envoi non vérifié';
   const { error, note } = await createNote({
     lead_id: params.leadId ?? null,
     contact_id: params.contactId ?? null,
@@ -83,12 +97,12 @@ export async function fetchCommunications(params: {
   return (data as Communication[]) ?? [];
 }
 
-export async function createCommunication(comm: Partial<Communication>): Promise<{ error: string | null; comm: Communication | null }> {
+export async function createCommunication(comm: Partial<Communication>, provider: 'demo' | 'manual_sms' = 'demo'): Promise<{ error: string | null; comm: Communication | null }> {
   const wsId = await getWorkspaceId();
   const { data: userData } = await supabase.auth.getUser();
   const { data, error } = await supabase
     .from('communications')
-    .insert({ ...comm, workspace_id: wsId, user_id: userData.user?.id ?? null, provider: 'demo' })
+    .insert({ ...comm, workspace_id: wsId, user_id: userData.user?.id ?? null, provider })
     .select('*')
     .maybeSingle();
   if (error) return { error: error.message, comm: null };

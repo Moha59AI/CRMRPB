@@ -223,15 +223,15 @@ export async function marquerRelanceTraitee(relance: Relance): Promise<void> {
 }
 
 /**
- * Journalise une préparation de contact, jamais un envoi ou un décroché
- * déduit de l'ouverture d'une application externe.
+ * SMS : envoi déclaré au clic, selon la règle métier.
+ * Appel : préparation uniquement, jamais un décroché automatique.
  */
 export async function journaliserAction(
   relance: Relance,
   type: 'call_outbound' | 'sms_outbound' | 'email_outbound',
   contenu: string
 ): Promise<void> {
-  await journaliserPreparationContact({ leadId: relance.leadId, type, contenu });
+  await journaliserPreparationContact({ leadId: relance.leadId, type, contenu, telephone: relance.phone });
 }
 
 /**

@@ -367,6 +367,7 @@ function CommunicationRow({ comm, name }: { comm: Communication; name: string | 
   const { Icon, className: iconClass } = typeIcon(comm.type);
   const isOutbound = comm.direction === 'outbound';
   const nonVerifie = comm.provider === 'demo' && comm.type !== 'note';
+  const smsDeclare = comm.provider === 'manual_sms' && comm.type === 'sms_outbound';
   const DirIcon = isOutbound ? ArrowUpRight : ArrowDownLeft;
 
   return (
@@ -408,7 +409,7 @@ function CommunicationRow({ comm, name }: { comm: Communication; name: string | 
                 {formatDuration(comm.duration_seconds)}
               </span>
             )}
-            {comm.provider && comm.provider !== 'demo' && (
+            {comm.provider && comm.provider !== 'demo' && !smsDeclare && (
               <span className="uppercase">{comm.provider}</span>
             )}
           </div>
@@ -417,7 +418,7 @@ function CommunicationRow({ comm, name }: { comm: Communication; name: string | 
         {/* Status */}
         <div className="shrink-0">
           <Badge variant="outline" className={`rounded-full text-[10px] font-medium ${statusBadgeClass(nonVerifie ? 'pending' : comm.status)}`}>
-            {nonVerifie ? 'Non vérifié' : commStatusLabels[comm.status] ?? comm.status}
+            {smsDeclare ? 'Envoyé (déclaré)' : nonVerifie ? 'Non vérifié' : commStatusLabels[comm.status] ?? comm.status}
           </Badge>
         </div>
       </div>
@@ -691,12 +692,17 @@ function SmsDialog({
         contactId: parsed?.kind === 'contact' ? parsed.id : null,
         type: 'sms_outbound',
         contenu: message,
+        telephone: number,
       });
       return { number, body: message };
     },
     onSuccess: ({ number, body }) => {
-      queryClient.invalidateQueries({ queryKey: ['lead-notes'] });
-      toast.success('SMS préparé. Confirmez l’envoi dans votre messagerie.');
+      queryClient.invalidateQueries({ queryKey: ['communications'] });
+      queryClient.invalidateQueries({ queryKey: ['lead-communications'] });
+      queryClient.invalidateQueries({ queryKey: ['client-suivi'] });
+      queryClient.invalidateQueries({ queryKey: ['relances'] });
+      queryClient.invalidateQueries({ queryKey: ['relances-compteurs'] });
+      toast.success('SMS déclaré envoyé. Confirmez l’envoi dans votre messagerie.');
       reset();
       onOpenChange(false);
       window.location.href = `sms:${number}?body=${encodeURIComponent(body)}`;
@@ -724,7 +730,7 @@ function SmsDialog({
         <DialogHeader>
           <DialogTitle>Préparer un SMS</DialogTitle>
           <DialogDescription>
-            Le message s’ouvre dans votre application SMS. Aucun envoi n’est confirmé par le CRM.
+            Le clic compte comme un SMS envoyé (déclaré). L’application SMS s’ouvre ; aucune livraison n’est vérifiée par un opérateur.
           </DialogDescription>
         </DialogHeader>
 
