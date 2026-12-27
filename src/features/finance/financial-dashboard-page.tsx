@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart';
 import { Progress } from '@/components/ui/progress';
+import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
@@ -21,14 +22,7 @@ import type { Invoice, OnifyCreditNote } from '@/types';
 import { AccountingConsolidatedSection } from './accounting-consolidated-section';
 import { fetchFinancialDashboardData, type FinancialDashboardData } from './financial-dashboard-service';
 
-type FinancialPeriod = '30d' | '90d' | 'year' | 'all';
-
-interface DateRange {
-  start: Date | null;
-  end: Date;
-  previousStart: Date | null;
-  previousEnd: Date | null;
-}
+import { calendarDaysBetween, calendarKey, displayCalendarDate, financialCalendarDate, inFinancialRange, periodLabels, periodRange, validCustomPeriod, type DateRange, type FinancialPeriod, type FinancialSelection } from './financial-period';
 
 interface FinancialTotals {
   amountHt: number;
@@ -86,15 +80,21 @@ const chartConfig = {
   avoirs: { label: 'Avoirs', color: 'hsl(var(--urgent))' },
 } satisfies ChartConfig;
 
-const periodLabels: Record<FinancialPeriod, string> = {
-  '30d': '30 derniers jours',
-  '90d': '90 derniers jours',
-  year: 'Depuis janvier',
-  all: 'Toutes les données',
-};
-
 export function FinancialDashboardPage() {
-  const [period, setPeriod] = useState<FinancialPeriod>('year');
+  const [selection, setSelection] = useState<FinancialSelection>({ period: 'year' });
+  const [choice, setChoice] = useState<FinancialPeriod>('year');
+  const currentRange = periodRange(selection);
+  const today = calendarKey(financialCalendarDate(new Date())!);
+  const [customStart, setCustomStart] = useState(today);
+  const [customEnd, setCustomEnd] = useState(today);
+  const customValid = validCustomPeriod(customStart, customEnd, today);
+  function choosePeriod(value: FinancialPeriod) {
+    setChoice(value);
+    if (value === 'custom') {
+      setCustomStart(calendarKey(currentRange.start ?? currentRange.end));
+      setCustomEnd(calendarKey(currentRange.end));
+    } else setSelection({ period: value });
+  }
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['financial-dashboard'],
     queryFn: fetchFinancialDashboardData,
@@ -103,7 +103,7 @@ export function FinancialDashboardPage() {
     refetchOnMount: 'always',
   });
 
-  const view = useMemo(() => data ? buildView(data, period) : null, [data, period]);
+  const view = useMemo(() => data ? buildView(data, selection) : null, [data, selection]);
 
   return (
     <>
@@ -116,8 +116,8 @@ export function FinancialDashboardPage() {
               <Download className="mr-2 h-4 w-4" />
               Exporter
             </Button>
-            <Select value={period} onValueChange={(value) => setPeriod(value as FinancialPeriod)}>
-              <SelectTrigger className="h-9 w-[175px] rounded-full bg-background">
+            <Select value={choice} onValueChange={(value) => choosePeriod(value as FinancialPeriod)}>
+              <SelectTrigger aria-label="Période financière" className="h-9 w-[220px] max-w-full rounded-full bg-background">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -135,6 +135,25 @@ export function FinancialDashboardPage() {
 
       <div className="flex-1 overflow-y-auto scrollbar-thin">
         <div className="gutter-x mx-auto max-w-[1500px] space-y-5 py-4 sm:py-6">
+          <Card className="space-y-3 rounded-xl border border-border p-3 sm:p-4">
+            {choice === 'custom' && (
+              <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
+                <label className="space-y-1 text-sm font-medium" htmlFor="finance-start">Date de début
+                  <Input id="finance-start" type="date" lang="fr-FR" value={customStart} max={customEnd || today} onChange={(e) => setCustomStart(e.target.value)} />
+                </label>
+                <label className="space-y-1 text-sm font-medium" htmlFor="finance-end">Date de fin
+                  <Input id="finance-end" type="date" lang="fr-FR" value={customEnd} min={customStart} max={today} onChange={(e) => setCustomEnd(e.target.value)} />
+                </label>
+                <Button disabled={!customValid} onClick={() => setSelection({ period: 'custom', start: customStart, end: customEnd })}>Appliquer</Button>
+              </div>
+            )}
+            {choice === 'custom' && !customValid && <p role="alert" className="text-xs text-urgent">Choisis deux dates valides, dans l’ordre et au plus tard aujourd’hui.</p>}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm" aria-live="polite">
+              <span className="font-medium">Période affichée : {currentRange.start ? `${displayCalendarDate(currentRange.start)} au ${displayCalendarDate(currentRange.end)}` : `Toutes les données jusqu’au ${displayCalendarDate(currentRange.end)}`}</span>
+              {currentRange.previousStart && currentRange.previousEnd && <span className="text-xs text-muted-foreground">Comparaison : {displayCalendarDate(currentRange.previousStart)} au {displayCalendarDate(currentRange.previousEnd)}</span>}
+            </div>
+            <p className="text-xs text-muted-foreground">Les indicateurs suivent les dates des factures et documents ; les encaissements connus des factures de la période ne constituent pas un relevé bancaire.</p>
+          </Card>
           {isLoading && <LoadingState />}
           {isError && (
             <Alert variant="destructive">
@@ -147,6 +166,7 @@ export function FinancialDashboardPage() {
             </Alert>
           )}
           {view && <DashboardContent view={view} />}
+          <p className="text-xs text-muted-foreground">Le relevé historique ci-dessous est figé au 08/09/2026 et indépendant du filtre de période ci-dessus.</p>
           <AccountingConsolidatedSection />
         </div>
       </div>
@@ -550,24 +570,25 @@ function LoadingState() {
   );
 }
 
-function buildView(data: FinancialDashboardData, period: FinancialPeriod) {
+function buildView(data: FinancialDashboardData, selection: FinancialSelection) {
   const now = new Date();
-  const range = periodRange(period, now);
-  const invoices = data.invoices.filter((item) => inRange(item.issue_date, range.start, range.end));
-  const credits = data.credits.filter((item) => inRange(item.issue_date ?? item.created_at, range.start, range.end));
-  const quotes = data.quotes.filter((item) => inRange(item.created_at, range.start, range.end));
-  const gifts = data.gifts.filter((item) => inRange(item.given_at ?? item.created_at, range.start, range.end));
-  const payments = data.payments.filter((item) => inRange(item.payment_date, range.start, range.end));
-  const supplierExpenses = data.supplierExpenses.filter((item) => inRange(item.invoice_date, range.start, range.end));
+  const range = periodRange(selection, now);
+  const invoices = data.invoices.filter((item) => inFinancialRange(item.issue_date, range.start, range.end));
+  const credits = data.credits.filter((item) => inFinancialRange(item.issue_date ?? item.created_at, range.start, range.end));
+  const quotes = data.quotes.filter((item) => inFinancialRange(item.created_at, range.start, range.end));
+  const gifts = data.gifts.filter((item) => inFinancialRange(item.given_at ?? item.created_at, range.start, range.end));
+  const payments = data.payments.filter((item) => inFinancialRange(item.payment_date, range.start, range.end));
+  const invoicesWithDetailedPayments = new Set(data.payments.map((payment) => payment.invoice_id).filter((id): id is string => Boolean(id)));
+  const supplierExpenses = data.supplierExpenses.filter((item) => inFinancialRange(item.invoice_date, range.start, range.end));
   const totals = calculateTotals(invoices, credits, quotes, gifts, supplierExpenses);
 
   const previous = range.previousStart && range.previousEnd
     ? calculateTotals(
-      data.invoices.filter((item) => inRange(item.issue_date, range.previousStart, range.previousEnd)),
-      data.credits.filter((item) => inRange(item.issue_date ?? item.created_at, range.previousStart, range.previousEnd)),
-      data.quotes.filter((item) => inRange(item.created_at, range.previousStart, range.previousEnd)),
-      data.gifts.filter((item) => inRange(item.given_at ?? item.created_at, range.previousStart, range.previousEnd)),
-      data.supplierExpenses.filter((item) => inRange(item.invoice_date, range.previousStart, range.previousEnd)),
+      data.invoices.filter((item) => inFinancialRange(item.issue_date, range.previousStart, range.previousEnd)),
+      data.credits.filter((item) => inFinancialRange(item.issue_date ?? item.created_at, range.previousStart, range.previousEnd)),
+      data.quotes.filter((item) => inFinancialRange(item.created_at, range.previousStart, range.previousEnd)),
+      data.gifts.filter((item) => inFinancialRange(item.given_at ?? item.created_at, range.previousStart, range.previousEnd)),
+      data.supplierExpenses.filter((item) => inFinancialRange(item.invoice_date, range.previousStart, range.previousEnd)),
     )
     : null;
 
@@ -586,21 +607,23 @@ function buildView(data: FinancialDashboardData, period: FinancialPeriod) {
     .sort((a, b) => b.daysLate - a.daysLate || outstandingAmount(b.invoice) - outstandingAmount(a.invoice))
     .slice(0, 8);
 
-  const firstInvoiceDate = earliestDate(invoices.map((invoice) => invoice.issue_date));
+  const firstInvoiceDate = earliestCalendarDate(invoices.map((invoice) => invoice.issue_date));
   const coverageStart = range.start && firstInvoiceDate
     ? new Date(Math.max(range.start.getTime(), firstInvoiceDate.getTime()))
-    : range.start ?? firstInvoiceDate ?? now;
-  const periodDays = Math.max(1, daysBetween(coverageStart, range.end) + 1);
+    : range.start ?? firstInvoiceDate ?? financialCalendarDate(now)!;
+  const periodDays = Math.max(1, calendarDaysBetween(coverageStart, range.end) + 1);
 
   return {
-    period,
+    period: selection.period,
+    range,
     totals,
     previous,
     timeline: buildTimeline(
       invoices,
       credits,
       payments,
-      period,
+      invoicesWithDetailedPayments,
+      selection.period,
       range,
       now,
     ),
@@ -612,7 +635,7 @@ function buildView(data: FinancialDashboardData, period: FinancialPeriod) {
     forecast: buildForecast(invoices, now),
     statuses: buildStatuses(invoices),
     topCustomers: buildTopCustomers(invoices, credits, contacts),
-    paymentMethods: buildPaymentMethods(invoices, payments),
+    paymentMethods: buildPaymentMethods(invoices, payments, invoicesWithDetailedPayments),
     insurerExposure: buildInsurerExposure(invoices, data),
     invoiceSources: buildInvoiceSources(invoices),
     quality: buildQuality(invoices, supplierExpenses, data.profitability),
@@ -694,32 +717,30 @@ function buildTimeline(
   invoices: Invoice[],
   credits: OnifyCreditNote[],
   payments: FinancialDashboardData['payments'],
+  invoicesWithDetailedPayments: ReadonlySet<string>,
   period: FinancialPeriod,
   range: DateRange,
   now: Date,
 ): TimelinePoint[] {
-  const monthly = period !== '30d';
-  const start = range.start ?? earliestDate([
+  const start = range.start ?? earliestCalendarDate([
     ...invoices.map((item) => item.issue_date),
     ...credits.map((item) => item.issue_date ?? item.created_at),
-  ]) ?? startOfYear(now);
+    ...payments.map((item) => item.payment_date),
+  ]) ?? new Date(Date.UTC(financialCalendarDate(now)!.getUTCFullYear(), 0, 1));
+  const monthly = period === 'all' || calendarDaysBetween(start, range.end) > 62;
   const points = new Map<string, TimelinePoint>();
   const cursor = new Date(start);
-  cursor.setHours(0, 0, 0, 0);
-  if (monthly) cursor.setDate(1);
+  if (monthly) cursor.setUTCDate(1);
   let guard = 0;
   while (cursor <= range.end && guard < 370) {
     const key = monthly ? monthKey(cursor) : dayKey(cursor);
     points.set(key, { key, label: monthly ? monthLabel(cursor) : dayLabel(cursor), facture: 0, encaisse: 0, avoirs: 0 });
-    if (monthly) cursor.setMonth(cursor.getMonth() + 1);
-    else cursor.setDate(cursor.getDate() + 1);
+    if (monthly) cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+    else cursor.setUTCDate(cursor.getUTCDate() + 1);
     guard++;
   }
-  const invoicesWithDetailedPayments = new Set(
-    payments.map((payment) => payment.invoice_id).filter((id): id is string => Boolean(id)),
-  );
   for (const invoice of invoices.filter((item) => item.status !== 'cancelled')) {
-    const date = validDate(invoice.issue_date);
+    const date = financialCalendarDate(invoice.issue_date);
     if (!date) continue;
     const point = points.get(monthly ? monthKey(date) : dayKey(date));
     if (!point) continue;
@@ -732,13 +753,13 @@ function buildTimeline(
     }
   }
   for (const payment of payments) {
-    const date = validDate(payment.payment_date);
+    const date = financialCalendarDate(payment.payment_date);
     if (!date) continue;
     const point = points.get(monthly ? monthKey(date) : dayKey(date));
     if (point) point.encaisse += numeric(payment.amount);
   }
   for (const credit of credits.filter((item) => !String(item.status ?? '').toLocaleLowerCase('fr-FR').includes('brouillon'))) {
-    const date = validDate(credit.issue_date ?? credit.created_at);
+    const date = financialCalendarDate(credit.issue_date ?? credit.created_at);
     if (!date) continue;
     const point = points.get(monthly ? monthKey(date) : dayKey(date));
     if (point) point.avoirs += numeric(credit.amount_ttc);
@@ -838,7 +859,7 @@ function buildTopCustomers(
   return [...rows.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 10);
 }
 
-function buildPaymentMethods(invoices: Invoice[], payments: FinancialDashboardData['payments']) {
+function buildPaymentMethods(invoices: Invoice[], payments: FinancialDashboardData['payments'], detailedInvoiceIds: ReadonlySet<string>) {
   const labels: Record<string, string> = {
     transfer: 'Virement', check: 'Chèque', cash: 'Espèces', card: 'Carte', other: 'Autre',
   };
@@ -850,7 +871,6 @@ function buildPaymentMethods(invoices: Invoice[], payments: FinancialDashboardDa
     row.count++;
     grouped.set(id, row);
   }
-  const detailedInvoiceIds = new Set(payments.map((payment) => payment.invoice_id).filter(Boolean));
   const consolidated = sum(invoices
     .filter((invoice) => hasCompletePaymentData(invoice) && !detailedInvoiceIds.has(invoice.id))
     .map((invoice) => numeric(invoice.amount_paid)));
@@ -949,33 +969,13 @@ function exportFinancialCsv(view: ReturnType<typeof buildView>) {
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = `pilotage-financier-${view.period}-${dayKey(new Date())}.csv`;
+  anchor.download = `pilotage-financier-${view.period}-${view.range.start ? calendarKey(view.range.start) : "tout"}-${calendarKey(view.range.end)}.csv`;
   anchor.click();
   URL.revokeObjectURL(url);
 }
 
 function csvCell(value: unknown): string {
   return `"${String(value ?? '').replace(/"/g, '""')}"`;
-}
-
-function periodRange(period: FinancialPeriod, now: Date): DateRange {
-  const end = new Date(now);
-  if (period === 'all') return { start: null, end, previousStart: null, previousEnd: null };
-  if (period === 'year') {
-    const start = startOfYear(now);
-    const previousStart = new Date(now.getFullYear() - 1, 0, 1);
-    const previousEnd = new Date(now);
-    previousEnd.setFullYear(now.getFullYear() - 1);
-    return { start, end, previousStart, previousEnd };
-  }
-  const duration = period === '30d' ? 30 : 90;
-  const start = addDays(now, -(duration - 1));
-  start.setHours(0, 0, 0, 0);
-  const previousEnd = addDays(start, -1);
-  previousEnd.setHours(23, 59, 59, 999);
-  const previousStart = addDays(previousEnd, -(duration - 1));
-  previousStart.setHours(0, 0, 0, 0);
-  return { start, end, previousStart, previousEnd };
 }
 
 function outstandingAmount(invoice: Invoice): number {
@@ -1038,24 +1038,9 @@ function validDate(value: string | null | undefined): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function inRange(value: string | null | undefined, start: Date | null, end: Date | null): boolean {
-  const date = validDate(value);
-  return Boolean(date && (!start || date >= start) && (!end || date <= end));
-}
-
-function earliestDate(values: Array<string | null | undefined>): Date | null {
-  const dates = values.map(validDate).filter((value): value is Date => Boolean(value));
+function earliestCalendarDate(values: Array<string | null | undefined>): Date | null {
+  const dates = values.map(financialCalendarDate).filter((value): value is Date => Boolean(value));
   return dates.length ? new Date(Math.min(...dates.map((value) => value.getTime()))) : null;
-}
-
-function startOfYear(date: Date): Date {
-  return new Date(date.getFullYear(), 0, 1);
-}
-
-function addDays(date: Date, days: number): Date {
-  const result = new Date(date);
-  result.setDate(result.getDate() + days);
-  return result;
 }
 
 function daysBetween(from: Date, to: Date): number {
@@ -1063,19 +1048,19 @@ function daysBetween(from: Date, to: Date): number {
 }
 
 function dayKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  return calendarKey(date);
 }
 
 function monthKey(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+  return calendarKey(date).slice(0, 7);
 }
 
 function dayLabel(date: Date): string {
-  return date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+  return date.toLocaleDateString('fr-FR', { timeZone: 'UTC', day: '2-digit', month: '2-digit' });
 }
 
 function monthLabel(date: Date): string {
-  return date.toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' }).replace('.', '');
+  return date.toLocaleDateString('fr-FR', { timeZone: 'UTC', month: 'short', year: '2-digit' }).replace('.', '');
 }
 
 function compactEuro(value: number): string {
