@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  AlertCircle, ArrowDownRight, ArrowUpRight, Banknote, CalendarClock,
+  AlertCircle, ArrowDownRight, ArrowUpRight, CalendarClock, CalendarDays, ChevronDown, ChevronLeft, ChevronRight,
   CheckCircle2, CircleDollarSign, Download, FileCheck2, Gift, Landmark,
   ListChecks, Loader2, Receipt, RefreshCw, Scale, ShieldCheck, TrendingUp,
   ShoppingCart, TriangleAlert, UsersRound, WalletCards,
@@ -15,6 +15,8 @@ import { Card } from '@/components/ui/card';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart';
 import { Progress } from '@/components/ui/progress';
 import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
@@ -22,7 +24,7 @@ import type { Invoice, OnifyCreditNote } from '@/types';
 import { AccountingConsolidatedSection } from './accounting-consolidated-section';
 import { fetchFinancialDashboardData, type FinancialDashboardData } from './financial-dashboard-service';
 
-import { calendarDaysBetween, calendarKey, displayCalendarDate, financialCalendarDate, inFinancialRange, periodLabels, periodRange, validCustomPeriod, type DateRange, type FinancialPeriod, type FinancialSelection } from './financial-period';
+import { calendarDaysBetween, calendarKey, calendarUnitForPeriod, displayCalendarDate, financialCalendarDate, financialPeriodTitle, inFinancialRange, navigateFinancialPeriod, periodLabels, periodRange, validCustomPeriod, type DateRange, type FinanceCalendarUnit, type FinancialPeriod, type FinancialSelection } from './financial-period';
 
 interface FinancialTotals {
   amountHt: number;
@@ -81,19 +83,31 @@ const chartConfig = {
 } satisfies ChartConfig;
 
 export function FinancialDashboardPage() {
-  const [selection, setSelection] = useState<FinancialSelection>({ period: 'year' });
-  const [choice, setChoice] = useState<FinancialPeriod>('year');
+  const [selection, setSelection] = useState<FinancialSelection>({ period: 'month' });
+  const [unit, setUnit] = useState<FinanceCalendarUnit>('month');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [tab, setTab] = useState<FinanceTab>('summary');
+  const [invoiceFilter, setInvoiceFilter] = useState<InvoiceFilter>('all');
   const currentRange = periodRange(selection);
   const today = calendarKey(financialCalendarDate(new Date())!);
   const [customStart, setCustomStart] = useState(today);
   const [customEnd, setCustomEnd] = useState(today);
   const customValid = validCustomPeriod(customStart, customEnd, today);
-  function choosePeriod(value: FinancialPeriod) {
-    setChoice(value);
-    if (value === 'custom') {
+  function choosePeriod(value: Exclude<FinancialPeriod, 'custom'>) {
+    setSelection({ period: value });
+    setUnit(calendarUnitForPeriod(value));
+    setPickerOpen(false);
+  }
+  function changePeriod(direction: -1 | 1) {
+    const next = navigateFinancialPeriod(selection, unit, direction);
+    if (next) setSelection(next);
+  }
+  function openPicker(open: boolean) {
+    if (open) {
       setCustomStart(calendarKey(currentRange.start ?? currentRange.end));
       setCustomEnd(calendarKey(currentRange.end));
-    } else setSelection({ period: value });
+    }
+    setPickerOpen(open);
   }
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['financial-dashboard'],
@@ -108,52 +122,67 @@ export function FinancialDashboardPage() {
   return (
     <>
       <PageHeader
-        title="Pilotage financier"
-        description="Chiffre d'affaires, encaissements, marge et risque client"
+        title="Finance"
+        description="Ton activité, ta trésorerie et ta rentabilité en un coup d’œil."
+        compactMobile
         action={
           <div className="flex items-center gap-2">
-            <Button variant="outline" className="hidden rounded-full sm:inline-flex" onClick={() => view && exportFinancialCsv(view)} disabled={!view}>
-              <Download className="mr-2 h-4 w-4" />
-              Exporter
+            <Button variant="outline" aria-label="Exporter" className="rounded-xl px-3" onClick={() => view && exportFinancialCsv(view)} disabled={!view}>
+              <Download className="h-4 w-4 sm:mr-2" /><span className="hidden sm:inline">Exporter</span>
             </Button>
-            <Select value={choice} onValueChange={(value) => choosePeriod(value as FinancialPeriod)}>
-              <SelectTrigger aria-label="Période financière" className="h-9 w-[220px] max-w-full rounded-full bg-background">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(periodLabels).map(([value, label]) => (
-                  <SelectItem key={value} value={value}>{label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button variant="outline" size="icon" className="rounded-full" onClick={() => void refetch()} disabled={isFetching} aria-label="Actualiser">
+            <Button variant="outline" size="icon" className="rounded-xl" onClick={() => void refetch()} disabled={isFetching} aria-label="Actualiser">
               <RefreshCw className={cn('h-4 w-4', isFetching && 'animate-spin')} />
             </Button>
           </div>
         }
       />
 
-      <div className="flex-1 overflow-y-auto scrollbar-thin">
-        <div className="gutter-x mx-auto max-w-[1500px] space-y-5 py-4 sm:py-6">
-          <Card className="space-y-3 rounded-xl border border-border p-3 sm:p-4">
-            {choice === 'custom' && (
-              <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
-                <label className="space-y-1 text-sm font-medium" htmlFor="finance-start">Date de début
-                  <Input id="finance-start" type="date" lang="fr-FR" value={customStart} max={customEnd || today} onChange={(e) => setCustomStart(e.target.value)} />
-                </label>
-                <label className="space-y-1 text-sm font-medium" htmlFor="finance-end">Date de fin
-                  <Input id="finance-end" type="date" lang="fr-FR" value={customEnd} min={customStart} max={today} onChange={(e) => setCustomEnd(e.target.value)} />
-                </label>
-                <Button disabled={!customValid} onClick={() => setSelection({ period: 'custom', start: customStart, end: customEnd })}>Appliquer</Button>
+      <div className="min-w-0 flex-1 overflow-y-auto scrollbar-thin">
+        <div className="gutter-x mx-auto max-w-[1500px] space-y-4 pb-8 pt-3 sm:space-y-5 sm:pt-5">
+          <Card className="rounded-2xl border-border bg-card p-2.5 sm:p-3">
+            <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
+              <div className="flex min-w-0 items-stretch gap-2">
+                <Button variant="outline" size="icon" aria-label="Période précédente" className="h-12 w-10 shrink-0 rounded-xl sm:w-12" disabled={!navigateFinancialPeriod(selection, unit, -1)} onClick={() => changePeriod(-1)}><ChevronLeft className="h-5 w-5" /></Button>
+                <Dialog open={pickerOpen} onOpenChange={openPicker}>
+                  <DialogTrigger asChild>
+                    <Button variant="outline" aria-label="Choisir la période" className="h-12 min-w-0 flex-1 justify-between gap-2 rounded-xl px-2.5 text-left sm:min-w-[220px] sm:px-4">
+                      <CalendarDays className="h-5 w-5 shrink-0" />
+                      <span className="min-w-0 text-center"><span className="block truncate text-sm font-bold sm:text-base">{financialPeriodTitle(selection, unit)}</span><span className="block text-[10px] font-normal text-muted-foreground sm:text-xs" aria-live="polite">{currentRange.start ? `${displayCalendarDate(currentRange.start).slice(0, 5)} au ${displayCalendarDate(currentRange.end)}` : `Jusqu’au ${displayCalendarDate(currentRange.end)}`}</span></span>
+                      <ChevronDown className="h-4 w-4 shrink-0" />
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader><DialogTitle>Choisir une période</DialogTitle><DialogDescription>Filtre les factures et documents sur les dates choisies.</DialogDescription></DialogHeader>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(Object.entries(periodLabels) as Array<[FinancialPeriod, string]>).filter(([value]) => value !== 'custom').map(([value, label]) => (
+                        <Button variant="outline" key={value} className={cn('h-auto min-h-11 whitespace-normal rounded-xl px-2 py-2 text-left text-xs sm:text-sm', selection.period === value && 'border-primary bg-primary/10 text-primary')} onClick={() => value !== 'custom' && choosePeriod(value)}>{label}</Button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="min-w-0 space-y-1 text-sm font-medium" htmlFor="finance-start">Début<Input id="finance-start" type="date" lang="fr-FR" value={customStart} max={customEnd || today} onChange={(e) => setCustomStart(e.target.value)} className="min-w-0" /></label>
+                      <label className="min-w-0 space-y-1 text-sm font-medium" htmlFor="finance-end">Fin<Input id="finance-end" type="date" lang="fr-FR" value={customEnd} min={customStart} max={today} onChange={(e) => setCustomEnd(e.target.value)} className="min-w-0" /></label>
+                    </div>
+                    {!customValid && <p role="alert" className="text-xs text-urgent">Choisis deux dates valides, dans l’ordre et au plus tard aujourd’hui.</p>}
+                    <Button className="h-12 rounded-xl" disabled={!customValid} onClick={() => { setSelection({ period: 'custom', start: customStart, end: customEnd }); setUnit('custom'); setPickerOpen(false); }}>Appliquer la période</Button>
+                  </DialogContent>
+                </Dialog>
+                <Button variant="outline" size="icon" aria-label="Période suivante" className="h-12 w-10 shrink-0 rounded-xl sm:w-12" disabled={!navigateFinancialPeriod(selection, unit, 1)} onClick={() => changePeriod(1)}><ChevronRight className="h-5 w-5" /></Button>
               </div>
-            )}
-            {choice === 'custom' && !customValid && <p role="alert" className="text-xs text-urgent">Choisis deux dates valides, dans l’ordre et au plus tard aujourd’hui.</p>}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm" aria-live="polite">
-              <span className="font-medium">Période affichée : {currentRange.start ? `${displayCalendarDate(currentRange.start)} au ${displayCalendarDate(currentRange.end)}` : `Toutes les données jusqu’au ${displayCalendarDate(currentRange.end)}`}</span>
-              {currentRange.previousStart && currentRange.previousEnd && <span className="text-xs text-muted-foreground">Comparaison : {displayCalendarDate(currentRange.previousStart)} au {displayCalendarDate(currentRange.previousEnd)}</span>}
+              <div className="grid grid-cols-4 gap-1">
+                {([['week', 'Semaine'], ['month', 'Mois'], ['quarter', 'Trimestre'], ['year', 'Année']] as const).map(([period, label]) => <Button key={period} variant="ghost" aria-pressed={unit === period} className={cn('h-10 rounded-xl px-1 text-xs sm:px-5 sm:text-sm', unit === period ? 'bg-accent text-accent-foreground font-bold' : 'text-muted-foreground')} onClick={() => choosePeriod(period)}>{label}</Button>)}
+              </div>
             </div>
-            <p className="text-xs text-muted-foreground">Les indicateurs suivent les dates des factures et documents ; les encaissements connus des factures de la période ne constituent pas un relevé bancaire.</p>
+            <div className="mt-2 text-[10px] text-muted-foreground sm:text-xs">
+              {currentRange.previousStart && currentRange.previousEnd && <span>Comparaison : {displayCalendarDate(currentRange.previousStart)} au {displayCalendarDate(currentRange.previousEnd)}. </span>}
+              Les règlements synchronisés ne constituent pas un relevé bancaire.
+            </div>
           </Card>
+
+          <Tabs value={tab} onValueChange={(value) => { setTab(value as FinanceTab); if (value !== 'invoices') setInvoiceFilter('all'); }}>
+            <TabsList aria-label="Sections Finance" className="grid h-auto w-full grid-cols-4 gap-1 rounded-none border-b border-border bg-transparent p-0">
+              {([['summary','Synthèse'], ['cash','Trésorerie'], ['profit','Rentabilité'], ['invoices','Factures']] as const).map(([value,label]) => <TabsTrigger key={value} value={value} className="min-w-0 rounded-none border-b-2 border-transparent px-1 py-3 text-xs data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:font-bold data-[state=active]:text-primary data-[state=active]:shadow-none sm:text-sm">{label}</TabsTrigger>)}
+            </TabsList>
+            <TabsContent value={tab} className="mt-4 space-y-4 sm:space-y-5">
           {isLoading && <LoadingState />}
           {isError && (
             <Alert variant="destructive">
@@ -165,16 +194,22 @@ export function FinancialDashboardPage() {
               </AlertDescription>
             </Alert>
           )}
-          {view && <DashboardContent view={view} />}
-          <p className="text-xs text-muted-foreground">Le relevé historique ci-dessous est figé au 08/09/2026 et indépendant du filtre de période ci-dessus.</p>
-          <AccountingConsolidatedSection />
+          {view && <DashboardContent view={view} tab={tab} invoiceFilter={invoiceFilter} setInvoiceFilter={setInvoiceFilter} showOverdue={() => { setTab('invoices'); setInvoiceFilter('overdue'); }} />}
+            </TabsContent>
+          </Tabs>
+          <details className="rounded-2xl border border-border bg-card p-4"><summary className="cursor-pointer text-sm font-semibold">Historique comptable consolidé · 08/09/2026</summary><p className="my-3 text-xs text-muted-foreground">Relevé historique figé, indépendant du filtre de période ci-dessus.</p><AccountingConsolidatedSection /></details>
         </div>
       </div>
     </>
   );
 }
 
-function DashboardContent({ view }: { view: ReturnType<typeof buildView> }) {
+type FinanceTab = 'summary' | 'cash' | 'profit' | 'invoices';
+type InvoiceFilter = 'all' | 'open' | 'overdue' | 'paid' | 'unknown' | 'draft' | 'cancelled';
+function DashboardContent({ view, tab, invoiceFilter, setInvoiceFilter, showOverdue }: {
+  view: ReturnType<typeof buildView>; tab: FinanceTab; invoiceFilter: InvoiceFilter;
+  setInvoiceFilter: (filter: InvoiceFilter) => void; showOverdue: () => void;
+}) {
   const {
     totals, previous, timeline, overdue, aging, collectionRate, quoteRate,
     estimatedDso, forecast, statuses, topCustomers, paymentMethods,
@@ -182,17 +217,37 @@ function DashboardContent({ view }: { view: ReturnType<typeof buildView> }) {
   } = view;
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard icon={Receipt} label="CA facturé" value={euro.format(totals.billed)} detail={`${euro.format(totals.amountHt)} HT · ${integer.format(totals.invoiceCount)} factures`} trend={variation(totals.billed, previous?.billed)} />
-        <MetricCard icon={Banknote} label="Encaissé connu" value={euro.format(totals.collected)} detail={`${formatPercent(collectionRate)} des factures aux règlements synchronisés`} trend={variation(totals.collected, previous?.collected)} tone="success" />
-        <MetricCard icon={CalendarClock} label="À encaisser connu" value={euro.format(totals.outstanding)} detail={`${integer.format(totals.overdueCount)} facture${totals.overdueCount > 1 ? 's' : ''} en retard · hors sources à rapprocher`} tone={totals.overdueAmount > 0 ? 'danger' : 'neutral'} />
-        <MetricCard icon={TrendingUp} label={totals.creditUnknownCount ? 'Marge brute provisoire HT' : 'Marge brute HT'} value={euro.format(totals.margin)} detail={`${formatPercent(ratio(totals.margin, totals.netRevenueHt))} du CA net HT connu`} trend={variation(totals.margin, previous?.margin)} tone={totals.margin >= 0 ? 'success' : 'danger'} />
-        <MetricCard icon={Scale} label="Panier moyen facturé" value={euro.format(safeDivide(totals.billed, totals.invoiceCount))} detail={`${integer.format(totals.invoiceCount)} facture${totals.invoiceCount > 1 ? 's' : ''}`} trend={variation(safeDivide(totals.billed, totals.invoiceCount), previous ? safeDivide(previous.billed, previous.invoiceCount) : undefined)} />
-        <MetricCard icon={CircleDollarSign} label="TVA collectée" value={euro.format(totals.vat)} detail={`${euro.format(totals.amountHt)} de chiffre d'affaires HT`} />
-        <MetricCard icon={ShoppingCart} label="Achats fournisseurs" value={euro.format(totals.supplierPurchasesHt)} detail={`${euro.format(totals.supplierProvisionalHt)} engagés sur BL · ${euro.format(totals.supplierFinalHt)} finalisés`} />
-        <MetricCard icon={WalletCards} label="Délai d'encaissement estimé" value={`${integer.format(Math.round(estimatedDso))} jours`} detail="Calculé uniquement sur les règlements synchronisés" tone={estimatedDso > 45 ? 'danger' : 'neutral'} />
-        <MetricCard icon={Gift} label="Coût cadeaux" value={euro.format(totals.gifts)} detail={`${totals.draftCredits ? `${integer.format(totals.draftCredits)} avoir(s) en brouillon exclus` : 'Avoirs brouillons exclus'}`} />
-      </div>
+      {(tab === 'summary' || tab === 'cash' || tab === 'profit') && <section className="space-y-3">
+        <SectionHeading title="Vue d’ensemble" detail={`${integer.format(totals.invoiceCount)} factures`} />
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-[1.3fr_1fr_1fr]">
+          <Card className="col-span-2 min-w-0 rounded-2xl border-transparent bg-[#183a30] p-4 text-white shadow-sm sm:p-5 xl:col-span-1">
+            <div className="flex items-start justify-between gap-2"><p className="text-sm text-[#d3e7dd]">{totals.creditUnknownCount ? 'CA net facturé connu TTC' : 'CA net facturé TTC'}</p><span className="shrink-0 rounded-md bg-white/10 px-2 py-1 text-[10px]">HT &amp; TTC</span></div>
+            <p className="mt-3 break-words text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">{euro.format(totals.netRevenue)}</p>
+            <p className="mt-1 text-sm text-[#d3e7dd]">{euro.format(totals.netRevenueHt)} HT net</p>
+            <div className="mt-4 flex flex-wrap justify-between gap-2 border-t border-white/20 pt-3 text-xs"><span>Facturation brute <b>{euro.format(totals.billed)}</b></span><span>Avoirs connus <b>{euro.format(totals.credits)}</b></span></div>
+          </Card>
+          <Card className="min-w-0 rounded-2xl p-3 sm:p-5">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground sm:text-sm"><Landmark className="h-4 w-4 shrink-0" />Encaissé connu</p>
+            <p className="mt-3 break-words text-xl font-bold tracking-tight tabular-nums sm:text-3xl">{euro.format(totals.collected)}</p>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">Règlements synchronisés des factures de la période</p>
+            <Progress value={Math.max(0, Math.min(100, collectionRate))} className="mt-4 h-2" />
+            <div className="mt-2 flex flex-wrap justify-between gap-1 text-[11px] text-muted-foreground"><span>Recouvrement</span><b>{formatPercent(collectionRate)}</b></div>
+          </Card>
+          <Card className="min-w-0 rounded-2xl p-3 sm:p-5">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground sm:text-sm"><Receipt className="h-4 w-4 shrink-0" />Reste à encaisser connu</p>
+            <p className="mt-3 break-words text-xl font-bold tracking-tight tabular-nums text-urgent sm:text-3xl">{euro.format(totals.outstanding)}</p>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">{euro.format(totals.overdueAmount)} en retard · hors sources à rapprocher</p>
+            <div className="mt-4 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-urgent" style={{ width: `${Math.max(0, Math.min(100, ratio(totals.overdueAmount, totals.outstanding)))}%` }} /></div>
+            <div className="mt-2 flex flex-wrap justify-between gap-1 text-[11px] text-muted-foreground"><span>Part échue</span><b>{formatPercent(ratio(totals.overdueAmount, totals.outstanding))}</b></div>
+          </Card>
+        </div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <MetricCard icon={Receipt} label="Factures" value={integer.format(totals.invoiceCount)} detail="Hors annulations" trend={variation(totals.invoiceCount, previous?.invoiceCount)} />
+          <MetricCard icon={Scale} label="Panier moyen facturé" value={euro.format(safeDivide(totals.billed, totals.invoiceCount))} detail="TTC / facture brute" trend={variation(safeDivide(totals.billed, totals.invoiceCount), previous ? safeDivide(previous.billed, previous.invoiceCount) : undefined)} />
+          <MetricCard icon={CircleDollarSign} label="TVA facturée" value={euro.format(totals.vat)} detail="Avant avoirs et déclaration fiscale" />
+          <MetricCard icon={TrendingUp} label={totals.creditUnknownCount ? 'Marge brute provisoire HT' : 'Marge brute HT'} value={euro.format(totals.margin)} detail="CA net HT moins achats fournisseurs" trend={variation(totals.margin, previous?.margin)} tone={totals.margin >= 0 ? 'success' : 'danger'} />
+        </div>
+      </section>}
 
       {(totals.paymentUnknownCount > 0 || totals.creditUnknownCount > 0) && (
         <Alert className="border-due/30 bg-due-soft/35">
@@ -205,17 +260,17 @@ function DashboardContent({ view }: { view: ReturnType<typeof buildView> }) {
         </Alert>
       )}
 
-      {totals.overdueAmount > 0 && (
+      {(tab === 'summary' || tab === 'cash' || tab === 'invoices') && totals.overdueAmount > 0 && (
         <Alert className="border-urgent/30 bg-urgent-soft/40">
           <TriangleAlert className="h-4 w-4 text-urgent" />
           <AlertTitle>Encaissements à sécuriser</AlertTitle>
           <AlertDescription>
-            {euro.format(totals.overdueAmount)} sont arrivés à échéance. Les factures les plus anciennes apparaissent plus bas pour prioriser les relances.
+            {euro.format(totals.overdueAmount)} sont arrivés à échéance. <Button variant="outline" size="sm" className="ml-1 mt-1 rounded-lg" onClick={showOverdue}>Voir les impayés</Button>
           </AlertDescription>
         </Alert>
       )}
 
-      {(totals.supplierReviewCount > 0 || totals.supplierOutstandingTtc > 0) && (
+      {(tab === 'summary' || tab === 'profit') && (totals.supplierReviewCount > 0 || totals.supplierOutstandingTtc > 0) && (
         <Alert className="border-due/30 bg-due-soft/35">
           <ShoppingCart className="h-4 w-4 text-due" />
           <AlertTitle>Suivi des achats fournisseurs</AlertTitle>
@@ -227,19 +282,13 @@ function DashboardContent({ view }: { view: ReturnType<typeof buildView> }) {
         </Alert>
       )}
 
-      <Alert className="border-primary/20 bg-primary/5">
-        <Scale className="h-4 w-4 text-primary" />
-        <AlertTitle>{totals.creditUnknownCount ? 'Marge brute provisoire calculée sur les données connues' : 'Marge brute calculée à partir des données réelles'}</AlertTitle>
-        <AlertDescription>
-          CA net HT connu moins achats fournisseurs HT. Ce montant n’est pas le bénéfice net : salaires, loyer, publicité, frais bancaires, impôts et autres charges restent à déduire.
-        </AlertDescription>
-      </Alert>
-
+      {(tab === 'summary' || tab === 'cash') && <section className="space-y-3">
+        <SectionHeading title="Activité & trésorerie" detail="Période sélectionnée" />
       <div className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
-        <Card className="rounded-xl border border-border p-5">
+        <Card className="rounded-2xl border border-border p-4 sm:p-5">
           <div className="mb-4 flex items-start justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold">Activité financière</h2>
+              <h2 className="text-sm font-semibold">Facturation et encaissements</h2>
               <p className="mt-1 text-xs text-muted-foreground">Factures, encaissements rattachés et avoirs sur la période</p>
             </div>
             <CircleDollarSign className="h-4 w-4 text-primary" />
@@ -255,11 +304,12 @@ function DashboardContent({ view }: { view: ReturnType<typeof buildView> }) {
               <Line dataKey="encaisse" type="monotone" stroke="var(--color-encaisse)" strokeWidth={2.5} dot={false} animationDuration={900} />
             </ComposedChart>
           </ChartContainer>
+          <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-muted-foreground"><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-primary" /> Facturé</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-done" /> Encaissé connu</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-urgent" /> Avoirs</span></div>
           <p className="mt-3 text-[11px] text-muted-foreground">Pour les factures Onify sans date de règlement détaillée, l'encaissement est rattaché à la date de facture.</p>
         </Card>
 
-        <Card className="rounded-xl border border-border p-5">
-          <h2 className="text-sm font-semibold">Qualité des encaissements</h2>
+        <Card className="rounded-2xl border border-border p-4 sm:p-5">
+          <h2 className="text-sm font-semibold">État des créances</h2>
           <p className="mt-1 text-xs text-muted-foreground">Répartition du reste dû selon son ancienneté</p>
           <div className="mt-5 space-y-5">
             <ProgressRow label="Pas encore échu" value={aging.upcoming} total={totals.outstanding} color="bg-upcoming" />
@@ -274,16 +324,48 @@ function DashboardContent({ view }: { view: ReturnType<typeof buildView> }) {
         </Card>
       </div>
 
-      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-        <FinancialStatementCard totals={totals} />
-        <ForecastCard forecast={forecast} total={totals.outstanding} />
-        <InvoiceStatusCard statuses={statuses} total={totals.billed} />
-        <DataQualityCard quality={quality} />
-      </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <ForecastCard forecast={forecast} total={totals.outstanding} />
+          <BreakdownCard icon={Landmark} title="Origine des règlements" description="Moyens de paiement détaillés et montants consolidés" rows={paymentMethods} empty="Les règlements sont consolidés dans les factures Onify, sans détail de moyen de paiement." />
+        </div>
+      </section>}
+      {(tab === 'summary' || tab === 'profit') && <section className="space-y-3">
+        <SectionHeading title="Rentabilité" detail="HT · coûts séparés" />
+        <div className="grid gap-3 lg:grid-cols-2">
+          <FinancialStatementCard totals={totals} />
+          <Card className="rounded-2xl border-border p-4 sm:p-5">
+            <h2 className="text-sm font-semibold">Offres et charges de fonctionnement</h2>
+            <p className="mt-1 text-xs text-muted-foreground">Données disponibles dans le CRM</p>
+            <div className="mt-5 space-y-4">
+              <StatementRow label="Coût cadeaux enregistré" value={totals.gifts} tone="danger" />
+              <StatementRow label="Achats fournisseurs TTC" value={totals.supplierPurchasesTtc} />
+              <p className="rounded-xl bg-muted/50 p-3 text-xs leading-5 text-muted-foreground">Publicité, média buyer, paie, loyer et autres dépenses : pas de total fiable sur cette période dans cette vue. Les cadeaux ne sont pas déduits une deuxième fois tant que leur rapprochement avec les avoirs n’est pas établi.</p>
+              <p className="rounded-xl bg-accent p-3 text-sm font-semibold text-accent-foreground">Résultat net : non calculable avec les données disponibles.</p>
+            </div>
+          </Card>
+        </div>
+      <Alert className="border-primary/20 bg-primary/5">
+        <Scale className="h-4 w-4 text-primary" />
+        <AlertTitle>{totals.creditUnknownCount ? 'Marge brute provisoire calculée sur les données connues' : 'Marge brute calculée à partir des données réelles'}</AlertTitle>
+        <AlertDescription>
+          CA net HT connu moins achats fournisseurs HT. Ce montant n’est pas le bénéfice net : salaires, loyer, publicité, frais bancaires, impôts et autres charges restent à déduire.
+        </AlertDescription>
+      </Alert>
 
-      <div className="grid gap-5 xl:grid-cols-[1.35fr_0.65fr]">
+      </section>}
+      {(tab === 'summary' || tab === 'invoices') && <section className="space-y-3">
+        <SectionHeading title="Factures & relances" detail={`${integer.format(view.invoiceRows.length)} facture(s)`} />
+        <InvoiceList rows={view.invoiceRows} filter={invoiceFilter} setFilter={setInvoiceFilter} />
         <OverdueTable rows={overdue} />
-        <Card className="rounded-xl border border-border p-5">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <InvoiceStatusCard statuses={statuses} total={totals.billed} />
+          <DataQualityCard quality={quality} />
+        </div>
+      </section>}
+      {(tab === 'summary' || tab === 'cash') && <section className="space-y-3">
+        <SectionHeading title="Détails du pilotage" />
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Card className="rounded-2xl border border-border p-4 sm:p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold">Performance des devis</h2>
@@ -306,6 +388,11 @@ function DashboardContent({ view }: { view: ReturnType<typeof buildView> }) {
             <MiniStat label="Montant des devis acceptés" value={euro.format(totals.acceptedQuoteAmount)} />
           </div>
         </Card>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
+          <MetricCard icon={WalletCards} label="Délai d’encaissement estimé" value={`${integer.format(Math.round(estimatedDso))} jours`} detail="Calculé uniquement sur les règlements synchronisés" tone={estimatedDso > 45 ? 'danger' : 'neutral'} />
+          <MetricCard icon={ShoppingCart} label="Achats fournisseurs" value={euro.format(totals.supplierPurchasesHt)} detail={`${euro.format(totals.supplierProvisionalHt)} engagés sur BL · ${euro.format(totals.supplierFinalHt)} finalisés`} />
+          <MetricCard icon={Gift} label="Coût cadeaux" value={euro.format(totals.gifts)} detail={totals.draftCredits ? `${integer.format(totals.draftCredits)} avoir(s) en brouillon exclus` : 'Avoirs brouillons exclus'} />
+        </div>
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[1.25fr_0.75fr]">
@@ -319,13 +406,6 @@ function DashboardContent({ view }: { view: ReturnType<typeof buildView> }) {
             empty="Aucune facture n'est disponible sur cette période."
           />
           <BreakdownCard
-            icon={Landmark}
-            title="Origine des règlements"
-            description="Moyens de paiement détaillés et montants consolidés"
-            rows={paymentMethods}
-            empty="Les règlements sont consolidés dans les factures Onify, sans détail de moyen de paiement."
-          />
-          <BreakdownCard
             icon={ShieldCheck}
             title="Exposition par assureur"
             description="Montants assurance des factures rattachées à un dossier"
@@ -334,13 +414,70 @@ function DashboardContent({ view }: { view: ReturnType<typeof buildView> }) {
           />
         </div>
       </div>
+      </section>}
     </>
   );
 }
 
+function SectionHeading({ title, detail }: { title: string; detail?: string }) {
+  return <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="text-lg font-bold tracking-tight sm:text-xl">{title}</h2>{detail && <span className="text-xs text-muted-foreground">{detail}</span>}</div>;
+}
+function invoiceDisplayStatus(invoice: Invoice, now: Date): { label: string; tone: string } {
+  if (invoice.status === 'cancelled') return { label: 'Annulée', tone: 'bg-muted text-muted-foreground' };
+  if (invoice.status === 'draft') return { label: 'Brouillon', tone: 'bg-muted text-muted-foreground' };
+  if (!hasCompletePaymentData(invoice)) return { label: 'À rapprocher', tone: 'bg-due-soft text-due' };
+  if (isOverdue(invoice, now)) return { label: 'En retard', tone: 'bg-urgent-soft text-urgent' };
+  if (invoice.status === 'paid') return { label: 'Payée (CRM)', tone: 'bg-done-soft text-done' };
+  if (invoice.status === 'partial') return { label: 'Partiel', tone: 'bg-due-soft text-due' };
+  return { label: 'À encaisser', tone: 'bg-due-soft text-due' };
+}
+function InvoiceList({ rows, filter, setFilter }: { rows: ReturnType<typeof buildView>['invoiceRows']; filter: InvoiceFilter; setFilter: (value: InvoiceFilter) => void }) {
+  const [limit, setLimit] = useState(8);
+  const now = new Date();
+  const filtered = rows.filter(({ invoice }) => {
+    switch (filter) {
+      case 'overdue': return isOverdue(invoice, now);
+      case 'open': return invoice.status !== 'draft' && outstandingAmount(invoice) > 0;
+      case 'paid': return invoice.status === 'paid' && hasCompletePaymentData(invoice);
+      case 'unknown': return invoice.status !== 'cancelled' && !hasCompletePaymentData(invoice);
+      case 'draft': return invoice.status === 'draft';
+      case 'cancelled': return invoice.status === 'cancelled';
+      default: return true;
+    }
+  }).sort((a, b) => String(b.invoice.issue_date ?? '').localeCompare(String(a.invoice.issue_date ?? '')) || String(b.invoice.invoice_number ?? '').localeCompare(String(a.invoice.invoice_number ?? '')));
+  return <Card className="min-w-0 rounded-2xl border-border">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-4">
+      <div><h3 className="text-sm font-semibold">Factures de la période</h3><p className="mt-1 text-xs text-muted-foreground">{filtered.length} facture(s) · règlements connus, non certifiés par la banque</p></div>
+      <Select value={filter} onValueChange={(value) => { setFilter(value as InvoiceFilter); setLimit(8); }}>
+        <SelectTrigger aria-label="Filtrer les factures" className="h-10 w-full rounded-xl sm:w-[200px]"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">Tous les statuts</SelectItem><SelectItem value="open">À encaisser</SelectItem><SelectItem value="overdue">En retard</SelectItem><SelectItem value="paid">Payées (CRM)</SelectItem><SelectItem value="unknown">À rapprocher</SelectItem><SelectItem value="draft">Brouillons</SelectItem><SelectItem value="cancelled">Annulées</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
+    {filtered.length === 0 ? <p className="p-6 text-center text-sm text-muted-foreground">Aucune facture pour ce filtre.</p> : <>
+      <div className="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,0.65fr)_minmax(0,0.85fr)_repeat(3,minmax(0,0.8fr))] gap-3 bg-muted/50 px-4 py-2 text-xs font-medium text-muted-foreground lg:grid"><span>Facture / Client</span><span>Date</span><span>Statut</span><span className="text-right">Facturé TTC</span><span className="text-right">Encaissé connu</span><span className="text-right">Reste dû connu</span></div>
+      <div className="divide-y divide-border">{filtered.slice(0, limit).map(({ invoice, contactName }) => {
+        const status = invoiceDisplayStatus(invoice, now); const known = hasCompletePaymentData(invoice);
+        return <div key={invoice.id} className="grid min-w-0 grid-cols-2 items-start gap-2 p-4 text-sm lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.65fr)_minmax(0,0.85fr)_repeat(3,minmax(0,0.8fr))] lg:items-center lg:gap-3">
+          <div className="min-w-0"><p className="break-words font-semibold">{invoice.invoice_number}</p><p className="break-words text-xs text-muted-foreground">{contactName}</p></div>
+          <span className="text-right text-xs text-muted-foreground lg:text-left">{formatDate(invoice.issue_date)}</span>
+          <div className="col-span-2 lg:col-span-1"><Badge variant="secondary" className={cn('max-w-full whitespace-normal rounded-md text-[10px]', status.tone)}>{status.label}</Badge></div>
+          <div className="col-span-2 grid grid-cols-3 gap-2 text-xs lg:contents">
+            <div className="min-w-0 lg:text-right"><p className="text-muted-foreground lg:hidden">Facturé TTC</p><p className="mt-1 break-words font-semibold tabular-nums lg:mt-0">{euro.format(numeric(invoice.amount_ttc))}</p></div>
+            <div className="min-w-0 lg:text-right"><p className="text-muted-foreground lg:hidden">Encaissé</p><p className="mt-1 break-words font-semibold tabular-nums lg:mt-0">{known ? euro.format(numeric(invoice.amount_paid)) : 'Non sync.'}</p></div>
+            <div className="min-w-0 lg:text-right"><p className="text-muted-foreground lg:hidden">Reste dû</p><p className="mt-1 break-words font-semibold tabular-nums lg:mt-0">{known ? euro.format(outstandingAmount(invoice)) : 'Non sync.'}</p></div>
+          </div>
+        </div>;
+      })}</div>
+      {filtered.length > limit && <div className="p-3"><Button variant="outline" className="w-full rounded-xl" onClick={() => setLimit((value) => value + 20)}>Afficher plus</Button></div>}
+    </>}
+  </Card>;
+}
+
 function FinancialStatementCard({ totals }: { totals: FinancialTotals }) {
   return (
-    <Card className="rounded-xl border border-border p-5">
+    <Card className="rounded-2xl border border-border p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div><h2 className="text-sm font-semibold">Calcul de la marge brute</h2><p className="mt-1 text-xs text-muted-foreground">Revenus HT moins achats fournisseurs HT</p></div>
         <CircleDollarSign className="h-4 w-4 text-primary" />
@@ -369,7 +506,7 @@ function StatementRow({ label, value, strong, tone }: { label: string; value: nu
 
 function ForecastCard({ forecast, total }: { forecast: ReturnType<typeof buildForecast>; total: number }) {
   return (
-    <Card className="rounded-xl border border-border p-5">
+    <Card className="rounded-2xl border border-border p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div><h2 className="text-sm font-semibold">Prévision de trésorerie</h2><p className="mt-1 text-xs text-muted-foreground">Quand le reste dû doit entrer</p></div>
         <CalendarClock className="h-4 w-4 text-primary" />
@@ -387,7 +524,7 @@ function ForecastCard({ forecast, total }: { forecast: ReturnType<typeof buildFo
 
 function InvoiceStatusCard({ statuses, total }: { statuses: ReturnType<typeof buildStatuses>; total: number }) {
   return (
-    <Card className="rounded-xl border border-border p-5">
+    <Card className="rounded-2xl border border-border p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div><h2 className="text-sm font-semibold">Statut des factures</h2><p className="mt-1 text-xs text-muted-foreground">Volume et montant par étape</p></div>
         <ListChecks className="h-4 w-4 text-primary" />
@@ -410,7 +547,7 @@ function InvoiceStatusCard({ statuses, total }: { statuses: ReturnType<typeof bu
 function DataQualityCard({ quality }: { quality: ReturnType<typeof buildQuality> }) {
   const totalIssues = quality.reduce((total, item) => total + item.count, 0);
   return (
-    <Card className="rounded-xl border border-border p-5">
+    <Card className="rounded-2xl border border-border p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div><h2 className="text-sm font-semibold">Fiabilité des données</h2><p className="mt-1 text-xs text-muted-foreground">Points à compléter pour mieux piloter</p></div>
         {totalIssues ? <TriangleAlert className="h-4 w-4 text-due" /> : <CheckCircle2 className="h-4 w-4 text-done" />}
@@ -430,7 +567,7 @@ function DataQualityCard({ quality }: { quality: ReturnType<typeof buildQuality>
 
 function TopCustomersTable({ rows }: { rows: ReturnType<typeof buildTopCustomers> }) {
   return (
-    <Card className="overflow-hidden rounded-xl border border-border">
+    <Card className="overflow-hidden rounded-2xl border border-border">
       <div className="flex items-start justify-between gap-3 border-b border-border p-5">
         <div><h2 className="text-sm font-semibold">Clients principaux</h2><p className="mt-1 text-xs text-muted-foreground">Chiffre d'affaires net, encaissement et exposition</p></div>
         <UsersRound className="h-4 w-4 text-primary" />
@@ -456,7 +593,7 @@ function BreakdownCard({ icon: Icon, title, description, rows, empty }: {
 }) {
   const total = sum(rows.map((row) => row.amount));
   return (
-    <Card className="rounded-xl border border-border p-5">
+    <Card className="rounded-2xl border border-border p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3"><div><h2 className="text-sm font-semibold">{title}</h2><p className="mt-1 text-xs text-muted-foreground">{description}</p></div><Icon className="h-4 w-4 text-primary" /></div>
       {rows.length === 0 ? <p className="mt-5 rounded-lg bg-muted/50 p-4 text-xs leading-5 text-muted-foreground">{empty}</p> : (
         <div className="mt-5 space-y-4">{rows.map((row) => (
@@ -476,7 +613,7 @@ function MetricCard({ icon: Icon, label, value, detail, trend, tone = 'neutral' 
   tone?: 'neutral' | 'success' | 'danger';
 }) {
   return (
-    <Card className="rounded-xl border border-border p-4">
+    <Card className="min-w-0 rounded-2xl border border-border p-3 sm:p-4">
       <div className="flex items-start justify-between gap-3">
         <div className={cn('flex h-9 w-9 items-center justify-center rounded-lg', tone === 'danger' ? 'bg-urgent-soft text-urgent' : tone === 'success' ? 'bg-done-soft text-done' : 'bg-primary/10 text-primary')}>
           <Icon className="h-4 w-4" />
@@ -484,7 +621,7 @@ function MetricCard({ icon: Icon, label, value, detail, trend, tone = 'neutral' 
         {trend !== undefined && <TrendBadge value={trend} />}
       </div>
       <p className="mt-4 text-xs text-muted-foreground">{label}</p>
-      <p className="mt-1 text-xl font-semibold tabular-nums tracking-tight">{value}</p>
+      <p className="mt-1 break-words text-xl font-bold tabular-nums tracking-tight sm:text-2xl">{value}</p>
       <p className="mt-1 min-h-8 text-[11px] leading-4 text-muted-foreground">{detail}</p>
     </Card>
   );
@@ -521,7 +658,7 @@ function MiniStat({ label, value }: { label: string; value: string }) {
 
 function OverdueTable({ rows }: { rows: ReturnType<typeof buildView>['overdue'] }) {
   return (
-    <Card className="overflow-hidden rounded-xl border border-border">
+    <Card className="overflow-hidden rounded-2xl border border-border">
       <div className="flex items-start justify-between gap-3 border-b border-border p-5">
         <div>
           <h2 className="text-sm font-semibold">Factures à relancer en priorité</h2>

@@ -41,7 +41,8 @@ test('Finance compte Reseau Glass dans le CA sans creer de faux impayes', async 
   assert.match(page, /refetchInterval: AUTO_REFRESH_MS/);
   assert.match(page, /refetchOnWindowFocus: true/);
   assert.match(page, /refetchOnMount: 'always'/);
-  assert.match(page, /label="CA facturé" value=\{euro\.format\(totals\.billed\)\}/);
+  assert.match(page, /Facturation brute <b>\{euro\.format\(totals\.billed\)\}<\/b>/);
+  assert.match(page, /euro\.format\(totals\.netRevenue\)/);
   assert.match(page, /function hasCompletePaymentData/);
   assert.match(page, /if \(!hasCompletePaymentData\(invoice\)\) return 0/);
   assert.match(page, /paymentTrackedBilled/);

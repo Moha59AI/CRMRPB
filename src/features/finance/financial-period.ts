@@ -72,3 +72,49 @@ export function inFinancialRange(value: string | null | undefined, start: Date |
 export function displayCalendarDate(date: Date): string {
   return date.toLocaleDateString('fr-FR', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
 }
+
+// Navigation calendar-aware: earlier months/quarters/years are complete calendar
+// periods, while the current one is capped at today's Paris date.
+export type FinanceCalendarUnit = 'day' | 'week' | 'month' | 'quarter' | 'year' | 'custom' | 'all';
+export function calendarUnitForPeriod(period: FinancialPeriod): FinanceCalendarUnit {
+  if (period === 'today' || period === 'yesterday') return 'day';
+  if (period === 'week' || period === 'previous_week') return 'week';
+  if (period === 'month' || period === 'previous_month') return 'month';
+  if (period === 'quarter' || period === 'previous_quarter') return 'quarter';
+  if (period === 'year' || period === 'previous_year') return 'year';
+  return period === 'all' ? 'all' : 'custom';
+}
+export function navigateFinancialPeriod(selection: FinancialSelection, unit: FinanceCalendarUnit, direction: -1 | 1, now = new Date()): FinancialSelection | null {
+  const range = periodRange(selection, now);
+  const today = financialCalendarDate(now)!;
+  if (!range.start || unit === 'all' || (direction > 0 && range.end >= today)) return null;
+  let start: Date, end: Date;
+  const months = unit === 'month' ? 1 : unit === 'quarter' ? 3 : unit === 'year' ? 12 : 0;
+  if (months) {
+    start = day(range.start.getUTCFullYear(), range.start.getUTCMonth() + months * direction);
+    end = shiftCalendarDays(day(start.getUTCFullYear(), start.getUTCMonth() + months), -1);
+  } else {
+    const length = unit === 'week' ? 7 : unit === 'day' ? 1 : calendarDaysBetween(range.start, range.end) + 1;
+    start = shiftCalendarDays(range.start, length * direction);
+    end = shiftCalendarDays(start, length - 1);
+  }
+  if (start > today) return null;
+  const cappedEnd = end > today ? today : end;
+  if (unit !== 'custom' && unit !== 'day' && calendarKey(start) === calendarKey(periodRange({ period: unit }, now).start!)) return { period: unit };
+  if (unit === 'day' && start.getTime() === today.getTime()) return { period: 'today' };
+  return { period: 'custom', start: calendarKey(start), end: calendarKey(cappedEnd) };
+}
+export function financialPeriodTitle(selection: FinancialSelection, unit: FinanceCalendarUnit, now = new Date()): string {
+  const range = periodRange(selection, now);
+  if (!range.start) return 'Toutes les données';
+  const date = range.start;
+  if (unit === 'month') {
+    const label = date.toLocaleDateString('fr-FR', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+    return label[0].toLocaleUpperCase('fr-FR') + label.slice(1);
+  }
+  if (unit === 'quarter') return `T${Math.floor(date.getUTCMonth() / 3) + 1} · ${date.getUTCFullYear()}`;
+  if (unit === 'year') return String(date.getUTCFullYear());
+  if (unit === 'week') return `Semaine du ${displayCalendarDate(date).slice(0, 5)}`;
+  if (unit === 'day') return displayCalendarDate(date);
+  return periodLabels[selection.period];
+}

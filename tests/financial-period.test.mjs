@@ -44,3 +44,43 @@ test('bornes invalides, dates futures et 29 février',()=>{
   assert.ok(validCustomPeriod('2026-12-27','2026-12-27','2026-12-27'));
   assert.deepEqual(keys(periodRange({period:'year'},new Date('2024-02-29T12:00:00Z'))),['2024-01-01','2024-02-29','2023-01-01','2023-02-28']);
 });
+
+test('navigation calendaire: plusieurs mois complets et retour au mois courant', async () => {
+  const { navigateFinancialPeriod, financialPeriodTitle } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+  let p = { period: 'month' };
+  p = navigateFinancialPeriod(p, 'month', -1, now);
+  assert.deepEqual(keys(periodRange(p, now)).slice(0, 2), ['2026-11-01','2026-11-30']);
+  assert.equal(financialPeriodTitle(p, 'month', now), 'Novembre 2026');
+  p = navigateFinancialPeriod(p, 'month', -1, now);
+  assert.deepEqual(keys(periodRange(p, now)).slice(0, 2), ['2026-10-01','2026-10-31']);
+  p = navigateFinancialPeriod(p, 'month', 1, now);
+  p = navigateFinancialPeriod(p, 'month', 1, now);
+  assert.deepEqual(p, { period: 'month' });
+  assert.equal(navigateFinancialPeriod(p, 'month', 1, now), null);
+  const leap = new Date('2024-03-05T11:00:00Z');
+  assert.deepEqual(keys(periodRange(navigateFinancialPeriod({period:'month'}, 'month', -1, leap), leap)).slice(0, 2), ['2024-02-01','2024-02-29']);
+});
+
+test('navigation semaine, trimestre, année et intervalle libre', async () => {
+  const { navigateFinancialPeriod } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+  for (const [unit, period, start, end] of [['week','week','2026-12-14','2026-12-20'], ['quarter','quarter','2026-07-01','2026-09-30'], ['year','year','2025-01-01','2025-12-31']]) {
+    const p = navigateFinancialPeriod({period}, unit, -1, now);
+    assert.deepEqual(keys(periodRange(p, now)).slice(0,2), [start,end]);
+    assert.deepEqual(navigateFinancialPeriod(p, unit, 1, now), {period});
+  }
+  const p = navigateFinancialPeriod({period:'custom',start:'2026-12-01',end:'2026-12-05'}, 'custom', -1, now);
+  assert.deepEqual(keys(periodRange(p, now)).slice(0,2), ['2026-11-26','2026-11-30']);
+  assert.equal(navigateFinancialPeriod({period:'all'}, 'all', -1, now), null);
+});
+
+test('le passage à janvier en heure de Paris sépare les totaux mensuels sans couper la semaine ISO', () => {
+  const instant = new Date('2026-12-31T23:00:00Z');
+  const january = periodRange({period:'month'}, instant);
+  const december = periodRange({period:'previous_month'}, instant);
+  assert.deepEqual(keys(january).slice(0,2), ['2027-01-01','2027-01-01']);
+  assert.deepEqual(keys(december).slice(0,2), ['2026-12-01','2026-12-31']);
+  assert.ok(inFinancialRange('2026-12-31T22:59:59Z', december.start, december.end));
+  assert.ok(!inFinancialRange('2026-12-31T23:00:00Z', december.start, december.end));
+  assert.ok(inFinancialRange('2026-12-31T23:00:00Z', january.start, january.end));
+  assert.deepEqual(keys(periodRange({period:'week'}, new Date('2027-01-03T11:00:00Z'))).slice(0,2), ['2026-12-28','2027-01-03']);
+});

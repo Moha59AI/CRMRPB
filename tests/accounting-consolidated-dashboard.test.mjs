@@ -7,7 +7,7 @@ const section = readFileSync('src/features/finance/accounting-consolidated-secti
 const snapshot = readFileSync('src/features/finance/accounting-consolidated-snapshot.ts', 'utf8');
 
 test('la consolidation comptable complete le dashboard natif sans le remplacer', () => {
-  assert.match(page, /<DashboardContent view=\{view\} \/>/);
+  assert.match(page, /<DashboardContent view=\{view\} tab=\{tab\}/);
   assert.match(page, /<AccountingConsolidatedSection \/>/);
   assert.ok(page.indexOf('<DashboardContent') < page.indexOf('<AccountingConsolidatedSection'));
   assert.match(section, /Snapshot externe provisoire/);
