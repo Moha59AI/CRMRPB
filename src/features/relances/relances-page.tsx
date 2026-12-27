@@ -33,6 +33,9 @@ import { archiverLeadsSelectionnes } from '@/services/leads-service';
 import { prepareClientDocumentRequest } from '@/services/client-documents-service';
 import { fetchReglagesEntreprise } from '@/services/admin-service';
 import { preparerSmsNrp } from './preparer-sms-nrp';
+import { CommercialControlLauncher } from './commercial-control-dialog';
+import { canViewCommercialControl } from './commercial-control-model';
+import { useAuth } from '@/features/auth/auth-context';
 
 const PAR_PAGE = 50;
 
@@ -55,6 +58,7 @@ const URGENCES: CleFiltre[] = ['urgent', 'due', 'upcoming'];
 
 export function RelancesPage() {
   const queryClient = useQueryClient();
+  const { profile } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -316,6 +320,7 @@ export function RelancesPage() {
       <PageHeader
         title="Relances"
         description="La file d’actions commerciale, classée par priorité."
+        action={canViewCommercialControl(profile?.role) ? <CommercialControlLauncher /> : undefined}
       />
 
       <ResumeRelances compteurs={compteurs} filtre={filtre} onFiltrer={changerFiltre} />
