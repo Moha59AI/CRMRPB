@@ -99,6 +99,12 @@ export const navSections: NavSection[] = [
     titre: 'Commercial',
     items: [
       {
+        label: 'Pilotage commercial',
+        path: '/commercial',
+        icon: ChartNoAxesCombined,
+        description: 'Les appels, SMS et priorités de l’équipe',
+      },
+      {
         label: 'Leads',
         path: '/leads',
         icon: TrendingUp,

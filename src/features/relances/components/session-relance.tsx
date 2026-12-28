@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Phone, MessageSquare, Clock, Check, SkipForward, X, Car, MapPin,
   History, CheckCircle2, Loader2, ExternalLink,
@@ -50,6 +50,7 @@ export function SessionRelance({
   // session faisait defiler des leads qui revenaient tous le lendemain.
   const [aQualifier, setAQualifier] = useState<Relance | null>(null);
   const [contexte, setContexte] = useState<'appel' | 'traitement'>('appel');
+  const appelTrace = useRef<{ leadId: string | null; promise: Promise<string | null> } | null>(null);
   const [index, setIndex] = useState(0);
   const [traitees, setTraitees] = useState(0);
   const [occupe, setOccupe] = useState(false);
@@ -68,8 +69,9 @@ export function SessionRelance({
       return;
     }
     window.location.href = `tel:${relance.phone}`;
-    void journaliserAction(relance, 'call_outbound', 'Appel — session de relance')
-      .catch((e: Error) => toast.error(e.message));
+    const promise = journaliserAction(relance, 'call_outbound', 'Appel — session de relance')
+      .catch((e: Error) => { toast.error(e.message); return null; });
+    appelTrace.current = { leadId: relance.leadId, promise };
     setContexte('appel');
     setAQualifier(relance);
   }, [relance]);
@@ -142,8 +144,12 @@ export function SessionRelance({
     setOccupe(true);
     try {
       const resultat = resultatParCle(choix.cle);
-      await enregistrerResultatAppel({
+      const trace = appelTrace.current;
+      const appelId = contexte === 'appel' && trace?.leadId === aQualifier.leadId ? await trace.promise : null;
+      const { traceErreur } = await enregistrerResultatAppel({
         leadId: aQualifier.leadId,
+        appelId,
+        resultatLabel: resultat.label,
         statut: resultat.statut,
         prochaineAction: choix.prochaineAction,
         note: choix.note,
@@ -157,6 +163,8 @@ export function SessionRelance({
           : `${aQualifier.titre} — ${resultat.label.toLowerCase()}`,
       );
       setAQualifier(null);
+      appelTrace.current = null;
+      if (traceErreur) toast.warning('Résultat enregistré, mais liaison au lancement non disponible.');
       setTraitees((t) => t + 1);
       if (sms) {
         window.location.href = `sms:${sms.phone}?body=${encodeURIComponent(sms.message)}`;
@@ -167,7 +175,7 @@ export function SessionRelance({
       toast.error((e as Error).message);
       setOccupe(false);
     }
-  }, [aQualifier, suivant, telephoneEntreprise]);
+  }, [aQualifier, suivant, telephoneEntreprise, contexte]);
 
   // Les raccourcis sont la raison d'être du mode : on ne quitte pas le clavier.
   useEffect(() => {
@@ -249,7 +257,7 @@ export function SessionRelance({
             {relance.phone && (
               <a
                 href={`tel:${relance.phone}`}
-                onClick={appeler}
+                onClick={(event) => { event.preventDefault(); appeler(); }}
                 className="mt-2 inline-block text-xl text-primary tabular hover:underline"
               >
                 {relance.phone}

@@ -10,7 +10,7 @@
 
 import { supabase } from '@/lib/supabase';
 import type { LeadStatus } from '@/types';
-import { journaliserPreparationContact, createNote } from '@/services/activity-service';
+import { journaliserPreparationContact, createNote, createActivity } from '@/services/activity-service';
 
 export type UrgencyLevel = 'urgent' | 'due' | 'upcoming';
 export type PriorityLevel = 'urgent' | 'haute' | 'normale' | 'faible';
@@ -224,14 +224,14 @@ export async function marquerRelanceTraitee(relance: Relance): Promise<void> {
 
 /**
  * SMS : envoi déclaré au clic, selon la règle métier.
- * Appel : préparation uniquement, jamais un décroché automatique.
+ * Appel : lancement au clic, jamais un décroché automatique.
  */
 export async function journaliserAction(
   relance: Relance,
   type: 'call_outbound' | 'sms_outbound' | 'email_outbound',
   contenu: string
-): Promise<void> {
-  await journaliserPreparationContact({ leadId: relance.leadId, type, contenu, telephone: relance.phone });
+): Promise<string | null> {
+  return await journaliserPreparationContact({ leadId: relance.leadId, type, contenu, telephone: relance.phone });
 }
 
 /**
@@ -251,7 +251,9 @@ export async function enregistrerResultatAppel(params: {
   statut: LeadStatus;
   prochaineAction: string | null;
   note?: string | null;
-}): Promise<void> {
+  appelId?: string | null;
+  resultatLabel?: string;
+}): Promise<{ traceErreur: string | null }> {
   // Passe par la base plutot que par une mise a jour directe : c'est elle
   // qui compte la tentative. Le compteur ne suivait que les lignes de
   // communication, qu'un « sans reponse » marque depuis la fiche n'ecrit
@@ -263,6 +265,22 @@ export async function enregistrerResultatAppel(params: {
   });
 
   if (error) throw new Error(error.message);
+
+  // The actual qualification already succeeded. An audit failure must not
+  // make the operator retry the status change (which may count NRP twice).
+  let traceErreur: string | null = null;
+  if (params.appelId && params.resultatLabel) {
+    try {
+      await createActivity({
+        entity_type: 'communication', entity_id: params.appelId,
+        action: 'call_result_declared',
+        description: `Résultat déclaré : ${params.resultatLabel}`,
+        metadata: { lead_id: params.leadId, statut: params.statut },
+      });
+    } catch (e) {
+      traceErreur = (e as Error).message;
+    }
+  }
 
   if (params.note?.trim()) {
     // On passe par createNote plutot que d'inserer ici : `notes` exige
@@ -279,4 +297,5 @@ export async function enregistrerResultatAppel(params: {
       throw new Error(`Statut enregistré, mais la note n'a pas pu l'être : ${erreurNote}`);
     }
   }
+  return { traceErreur };
 }

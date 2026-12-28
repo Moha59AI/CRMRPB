@@ -13,6 +13,7 @@ export const ROLES_PAR_CHEMIN: Record<string, UserRole[]> = {
   '/today': ['admin', 'manager', 'advisor', 'accountant'],
   '/leads': ['admin', 'manager', 'advisor'],
   '/relances': ['admin', 'manager', 'advisor'],
+  '/commercial': ['admin', 'manager'],
   '/tasks': ['admin', 'manager', 'advisor'],
   '/follow-up': ['admin', 'manager', 'advisor'],
   '/contacts': ['admin', 'manager', 'advisor', 'accountant'],

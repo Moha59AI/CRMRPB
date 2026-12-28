@@ -1,3 +1,5 @@
+import { toast } from 'sonner';
+import { journaliserPreparationContact } from '@/services/activity-service';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -42,7 +44,7 @@ function ActionLead({ lead }: { lead: LeadPrioritaire }) {
   const tel = lead.telephone?.replace(/[^+\d]/g, '');
   if ((lead.groupe === 'rappel' || lead.groupe === 'nouveau') && tel && /^\+?\d{6,15}$/.test(tel)) {
     return <Button asChild size="sm" className="min-h-10 rounded-xl">
-      <a href={`tel:${tel}`} aria-label={`Appeler ${lead.nom || 'le client'}`}><Phone className="size-4" aria-hidden />Appeler</a>
+      <a href={`tel:${tel}`} onClick={() => { void journaliserPreparationContact({ leadId: lead.id, type: 'call_outbound', contenu: 'Appel depuis l’accueil commercial' }).catch((error: Error) => toast.error(error.message)); }} aria-label={`Appeler ${lead.nom || 'le client'}`}><Phone className="size-4" aria-hidden />Appeler</a>
     </Button>;
   }
   if (lead.groupe === 'planifier' && lead.onify_id) {

@@ -247,7 +247,16 @@ export function ClientModal({ pleinePage }: { pleinePage?: boolean }) {
     ? [client.first_name, client.last_name].filter(Boolean).join(' ').trim() || client.phone || 'Client'
     : '';
 
-  const appeler = () => { if (client?.phone) window.location.href = `tel:${client.phone}`; };
+  const appeler = () => {
+    if (!client?.phone) return;
+    window.location.href = `tel:${client.phone}`;
+    void journaliserPreparationContact({ contactId: client.id, type: 'call_outbound', contenu: 'Appel depuis la fiche client' })
+      .then(() => {
+        queryClient.invalidateQueries({ queryKey: ['client-suivi', contactId] });
+        queryClient.invalidateQueries({ queryKey: ['communications'] });
+      })
+      .catch((error: Error) => toast.error(error.message));
+  };
   const sms = () => {
     if (!client?.phone) return;
     window.location.href = `sms:${client.phone}`;
@@ -328,7 +337,7 @@ export function ClientModal({ pleinePage }: { pleinePage?: boolean }) {
 
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
         {client.phone && (
-          <a href={`tel:${client.phone}`} className="font-medium text-primary tabular hover:underline">
+          <a href={`tel:${client.phone}`} onClick={(event) => { event.preventDefault(); appeler(); }} className="font-medium text-primary tabular hover:underline">
             {client.phone}
           </a>
         )}
@@ -703,7 +712,9 @@ function SuiviRelationClient({
       id: `communication-${c.id}`,
       date: c.created_at,
       icone: ICONE_COMMUNICATION[c.type] ?? MessageSquare,
-      titre: c.provider === 'manual_sms' && c.type === 'sms_outbound'
+      titre: c.provider === 'manual_call' && c.type === 'call_outbound'
+          ? 'Appel lancé (résultat non vérifié)'
+          : c.provider === 'manual_sms' && c.type === 'sms_outbound'
           ? 'SMS envoyé (déclaré)'
           : c.provider === 'demo' && c.type !== 'note'
           ? (c.type === 'sms_outbound' ? 'SMS enregistré (non vérifié)' : (LIBELLE_COMMUNICATION[c.type] ?? 'Échange') + ' (non vérifié)')

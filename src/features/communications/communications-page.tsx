@@ -368,6 +368,7 @@ function CommunicationRow({ comm, name }: { comm: Communication; name: string | 
   const isOutbound = comm.direction === 'outbound';
   const nonVerifie = comm.provider === 'demo' && comm.type !== 'note';
   const smsDeclare = comm.provider === 'manual_sms' && comm.type === 'sms_outbound';
+  const appelLance = comm.provider === 'manual_call' && comm.type === 'call_outbound';
   const DirIcon = isOutbound ? ArrowUpRight : ArrowDownLeft;
 
   return (
@@ -409,7 +410,7 @@ function CommunicationRow({ comm, name }: { comm: Communication; name: string | 
                 {formatDuration(comm.duration_seconds)}
               </span>
             )}
-            {comm.provider && comm.provider !== 'demo' && !smsDeclare && (
+            {comm.provider && comm.provider !== 'demo' && !smsDeclare && !appelLance && (
               <span className="uppercase">{comm.provider}</span>
             )}
           </div>
@@ -418,7 +419,7 @@ function CommunicationRow({ comm, name }: { comm: Communication; name: string | 
         {/* Status */}
         <div className="shrink-0">
           <Badge variant="outline" className={`rounded-full text-[10px] font-medium ${statusBadgeClass(nonVerifie ? 'pending' : comm.status)}`}>
-            {smsDeclare ? 'Envoyé (déclaré)' : nonVerifie ? 'Non vérifié' : commStatusLabels[comm.status] ?? comm.status}
+            {appelLance ? 'Lancé' : smsDeclare ? 'Envoyé (déclaré)' : nonVerifie ? 'Non vérifié' : commStatusLabels[comm.status] ?? comm.status}
           </Badge>
         </div>
       </div>

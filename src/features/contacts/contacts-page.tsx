@@ -1,3 +1,4 @@
+import { journaliserPreparationContact } from '@/services/activity-service';
 import { useMemo, useRef, useState } from 'react';
 import {
   useQuery, useMutation, useQueryClient,
@@ -332,6 +333,7 @@ function ListeMobileContacts({
             {contact.phone && (
               <a
                 href={`tel:${contact.phone}`}
+                onClick={() => { void journaliserPreparationContact({ contactId: contact.id, type: 'call_outbound', contenu: 'Appel depuis la liste des clients' }).catch((error: Error) => toast.error(error.message)); }}
                 aria-label={`Appeler ${nom}`}
                 className="flex w-14 shrink-0 items-center justify-center border-l border-border text-primary active:bg-muted/50"
               >

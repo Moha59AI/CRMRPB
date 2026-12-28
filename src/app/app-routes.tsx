@@ -19,6 +19,7 @@ const ForgotPasswordPage = lazy(() => import('@/features/auth/forgot-password-pa
 const UpdatePasswordPage = lazy(() => import('@/features/auth/update-password-page').then((m) => ({ default: m.UpdatePasswordPage })));
 const TodayPage = lazy(() => import('@/features/today/today-page').then((m) => ({ default: m.TodayPage })));
 const LeadsPage = lazy(() => import('@/features/leads/leads-page').then((m) => ({ default: m.LeadsPage })));
+const CommercialPilotagePage = lazy(() => import('@/features/commercial-pilotage/commercial-pilotage-page').then((m) => ({ default: m.CommercialPilotagePage })));
 const RelancesPage = lazy(() => import('@/features/relances/relances-page').then((m) => ({ default: m.RelancesPage })));
 const DossierModal = lazy(() => import('@/features/dossier/dossier-modal').then((m) => ({ default: m.DossierModal })));
 const ClientModal = lazy(() => import('@/features/client/client-modal').then((m) => ({ default: m.ClientModal })));
@@ -137,6 +138,7 @@ export function AppRoutes() {
           <Route path="/today" element={charger(<TodayPage />)} />
           <Route path="/leads" element={charger(<LeadsPage />)} />
           <Route path="/relances" element={charger(<RelancesPage />)} />
+          <Route path="/commercial" element={charger(<CommercialPilotagePage />)} />
           <Route path="/interventions" element={charger(<InterventionsPage />)} />
           <Route path="/atelier" element={charger(<AtelierPage />)} />
           <Route path="/interventions/:leadId" element={charger(<DossierModal pleinePage />)} />

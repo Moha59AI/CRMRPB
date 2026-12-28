@@ -231,7 +231,7 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
     journaliserPreparationContact({ leadId, type, contenu })
       .then(() => {
         queryClient.invalidateQueries({ queryKey: ['lead-notes', leadId] });
-        if (type === 'sms_outbound') {
+        if (type === 'sms_outbound' || type === 'call_outbound') {
           queryClient.invalidateQueries({ queryKey: ['lead-communications', leadId] });
           queryClient.invalidateQueries({ queryKey: ['lead', leadId] });
           queryClient.invalidateQueries({ queryKey: ['communications'] });
@@ -364,7 +364,7 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
       {/* Ce qu'il faut savoir avant de decrocher, sans defiler. */}
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
         {lead.phone && (
-          <a href={`tel:${lead.phone}`} onClick={appeler}
+          <a href={`tel:${lead.phone}`} onClick={(event) => { event.preventDefault(); appeler(); }}
              className="font-medium text-primary tabular hover:underline">
             {lead.phone}
           </a>

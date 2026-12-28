@@ -138,7 +138,9 @@ export function DossierContenu({
       evenements.push({
         cle: `c-${c.id}`, date: c.created_at,
         icone: ICONE_COMM[c.type] ?? MessageSquare,
-        titre: c.provider === 'manual_sms' && c.type === 'sms_outbound'
+        titre: c.provider === 'manual_call' && c.type === 'call_outbound'
+          ? 'Appel lancé (résultat non vérifié)'
+          : c.provider === 'manual_sms' && c.type === 'sms_outbound'
           ? 'SMS envoyé (déclaré)'
           : c.provider === 'demo' && c.type !== 'note'
           ? (c.type === 'sms_outbound' ? 'SMS enregistré (non vérifié)' : (LIBELLE_COMM[c.type] ?? c.type) + ' (non vérifié)')

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fondDepuis } from '@/features/dossier/dossier-constants';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
@@ -117,6 +117,7 @@ export function RelancesPage() {
   // statut ne changeait pas et le lead revenait en tete de file aussitot.
   const [appelAQualifier, setAppelAQualifier] = useState<Relance | null>(null);
   const [contexteQualif, setContexteQualif] = useState<'appel' | 'traitement'>('appel');
+  const appelTrace = useRef<{ leadId: string | null; promise: Promise<string | null> } | null>(null);
 
   const rafraichir = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['relances'] });
@@ -167,8 +168,14 @@ export function RelancesPage() {
   const appeler = (r: Relance) => {
     if (!r.phone) return;
     window.location.href = `tel:${r.phone}`;
-    journaliserAction(r, 'call_outbound', 'Appel depuis les relances')
-      .catch((e: Error) => toast.error(e.message));
+    const promise = journaliserAction(r, 'call_outbound', 'Appel depuis les relances')
+      .then((id) => {
+        queryClient.invalidateQueries({ queryKey: ['communications'] });
+        queryClient.invalidateQueries({ queryKey: ['commercial-pilotage'] });
+        return id;
+      })
+      .catch((e: Error) => { toast.error(e.message); return null; });
+    appelTrace.current = { leadId: r.leadId, promise };
     // Le dialogue s'ouvre tout de suite : demander le resultat plus tard
     // reviendrait a ne jamais le demander.
     setContexteQualif('appel');
@@ -179,8 +186,12 @@ export function RelancesPage() {
     mutationFn: async (choix: ChoixResultat) => {
       if (!appelAQualifier?.leadId) return;
       const resultat = resultatParCle(choix.cle);
-      await enregistrerResultatAppel({
+      const trace = appelTrace.current;
+      const appelId = contexteQualif === 'appel' && trace?.leadId === appelAQualifier.leadId ? await trace.promise : null;
+      const { traceErreur } = await enregistrerResultatAppel({
         leadId: appelAQualifier.leadId,
+        appelId,
+        resultatLabel: resultat.label,
         statut: resultat.statut,
         prochaineAction: choix.prochaineAction,
         note: choix.note,
@@ -188,11 +199,14 @@ export function RelancesPage() {
       const sms = choix.envoyerSmsNrp
         ? await preparerSmsNrp(appelAQualifier, reglages?.telephone)
         : null;
-      return { resultat, sms };
+      return { resultat, sms, traceErreur };
     },
     onSuccess: (resultatEnregistre) => {
       const nom = appelAQualifier?.titre ?? 'Le lead';
       setAppelAQualifier(null);
+      appelTrace.current = null;
+      queryClient.invalidateQueries({ queryKey: ['commercial-pilotage'] });
+      if (resultatEnregistre?.traceErreur) toast.warning('Résultat enregistré, mais liaison au lancement non disponible.');
       rafraichir();
       queryClient.invalidateQueries({ queryKey: ['leads'] });
       const resultat = resultatEnregistre?.resultat;

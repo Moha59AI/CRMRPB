@@ -138,7 +138,7 @@ test('les resultats d appel utilisent le meme vocabulaire', async () => {
 test('le journal SMS des relances renseigne le workspace requis par RLS', async () => {
   const relancesService = await read('src/services/relances-service.ts');
 
-  assert.match(relancesService, /import \{ journaliserPreparationContact, createNote \} from '@\/services\/activity-service'/);
+  assert.match(relancesService, /import \{ journaliserPreparationContact, createNote, createActivity \} from '@\/services\/activity-service'/);
   assert.match(relancesService, /await journaliserPreparationContact\(\{/);
   assert.doesNotMatch(
     relancesService,

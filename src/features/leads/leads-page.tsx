@@ -1,3 +1,4 @@
+import { journaliserPreparationContact } from '@/services/activity-service';
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { fondDepuis } from '@/features/dossier/dossier-constants';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -1031,6 +1032,7 @@ export function ListeMobile({
               {lead.phone && (
                 <a
                   href={`tel:${lead.phone}`}
+                  onClick={() => { void journaliserPreparationContact({ leadId: lead.id, type: 'call_outbound', contenu: 'Appel depuis la liste des leads' }).catch((error: Error) => toast.error(error.message)); }}
                   aria-label={`Appeler ${leadName(lead)}`}
                   className="flex w-11 shrink-0 items-center justify-center border-l border-border text-primary active:bg-muted/50"
                 >

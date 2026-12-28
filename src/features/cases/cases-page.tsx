@@ -2100,7 +2100,7 @@ function CaseDetailSheet({
                           </span>
                         </div>
                         <Badge variant="outline" className="rounded-full text-[10px]">
-                          {c.provider === 'manual_sms' && c.type === 'sms_outbound' ? 'Envoyé (déclaré)' : c.provider === 'demo' && c.type !== 'note' ? 'Non vérifié' : commStatusLabels[c.status] ?? c.status}
+                          {c.provider === 'manual_call' && c.type === 'call_outbound' ? 'Lancé' : c.provider === 'manual_sms' && c.type === 'sms_outbound' ? 'Envoyé (déclaré)' : c.provider === 'demo' && c.type !== 'note' ? 'Non vérifié' : commStatusLabels[c.status] ?? c.status}
                         </Badge>
                       </div>
                       {c.content && <p className="mt-2 text-sm text-muted-foreground line-clamp-2">{c.content}</p>}
