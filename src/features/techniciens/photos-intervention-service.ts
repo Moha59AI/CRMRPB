@@ -101,8 +101,7 @@ export function canReadPhotoAppointment(
   appointment: PhotoAppointment, actor: { id: string; workspace_id: string; role: string },
 ) {
   return appointment.workspace_id === actor.workspace_id && appointment.type === 'intervention'
-    && (['admin', 'manager', 'advisor'].includes(actor.role)
-      || (actor.role === 'technician' && appointment.assigned_user_id === actor.id));
+    && ['admin', 'manager', 'advisor', 'technician'].includes(actor.role);
 }
 
 export function canUploadPhotoAppointment(

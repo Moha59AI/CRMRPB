@@ -29,8 +29,12 @@ test('les preuves photo restent propres au rendez-vous et aux rôles autorisés'
     assert.equal(canUploadPhotoAppointment({ ...appt, lead_id: null, case_id: null }, actor), false);
     assert.equal(canUploadPhotoAppointment({ ...appt, lead_id: null, case_id: 'case-test' }, actor), true);
   }
-  assert.equal(canReadPhotoAppointment({ ...appt, assigned_user_id: 'other-tech' }, tech), false);
-  assert.equal(canUploadPhotoAppointment({ ...appt, assigned_user_id: 'other-tech' }, tech), false);
+  for (const assigned_user_id of ['other-tech', null]) {
+    assert.equal(canReadPhotoAppointment({ ...appt, assigned_user_id }, tech), true);
+    assert.equal(canUploadPhotoAppointment({ ...appt, assigned_user_id }, tech), true);
+    assert.equal(canUploadPhotoAppointment({ ...appt, assigned_user_id, status: 'cancelled' }, tech), false);
+    assert.equal(canReadPhotoAppointment({ ...appt, assigned_user_id, workspace_id: 'other' }, tech), false);
+  }
   assert.equal(canReadPhotoAppointment(appt, staff('accountant')), false);
   assert.equal(canUploadPhotoAppointment(appt, staff('accountant')), false);
   assert.equal(canReadPhotoAppointment(appt, staff('unknown')), false);
@@ -90,4 +94,29 @@ test('le compteur kilométrique possède sa catégorie distincte, sans mise à j
     assert.equal(next, policy.trim());
   }
   assert.doesNotMatch(migration, /delete from|update public.intervention_photos|security definer/i);
+});
+
+test('les preuves du planning partagé sont accessibles sans affectation, mais leur auteur et leur espace restent obligatoires', async () => {
+  const migration = await read('supabase/migrations/20261229070110_partager_photos_equipe_techniciens.sql');
+  const base = await read('supabase/migrations/20261229063130_securiser_preuves_photo_intervention.sql');
+  const km = await read('supabase/migrations/20261229063915_ajouter_photo_kilometrage.sql');
+  for (const [name, table, source] of [
+    ['select_intervention_photos','public.intervention_photos',base],
+    ['insert_intervention_photos','public.intervention_photos',km],
+    ['delete_intervention_photos','public.intervention_photos',base],
+    ['deposer_intervention_photos','storage.objects',km],
+    ['retirer_intervention_photos','storage.objects',base],
+  ]) {
+    const anchor = (source === km ? 'alter' : 'create') + ' policy ' + name + ' on ' + table;
+    const original = source.split(anchor)[1].split('\n\n')[0]
+      .replace('\n  for select to authenticated','').replace('\n  for delete to authenticated','')
+      .replace("(public.a_role(array['technician']) and a.assigned_user_id = public.utilisateur_effectif())", "public.a_role(array['technician'])");
+    const updated = migration.split('alter policy ' + name + ' on ' + table)[1].split('\n\n')[0].trim();
+    assert.equal(updated, original.trim());
+  }
+  assert.doesNotMatch(migration, /assigned_user_id|alter table|update public\.|delete from|security definer/i);
+  const planning = await read('src/features/calendar/calendar-page.tsx');
+  assert.match(planning, /peutModifier=\{!estTechnicien \|\| selectedAppt\?\.assigned_user_id === user\?\.id\}/);
+  assert.match(planning, /peutEditer=\{!estTechnicien\}/);
+  assert.match(planning, /peutSupprimer=\{!estTechnicien\}/);
 });

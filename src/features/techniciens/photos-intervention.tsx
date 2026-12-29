@@ -70,8 +70,8 @@ function PhotosInterventionDossier({ dossierId, actor }: { dossierId: string; ac
   </SectionPhotos>;
 }
 
-/** The planning is shared with technicians, but photographs are not. Only
- * the assigned technician can mount the controls for his own appointment. */
+/** Technicians can capture evidence on any intervention in their shared planning.
+ * Other appointment actions still have their original permissions. */
 export function PhotosRendezVousPlanning({ appointment }: { appointment: PhotoAppointment }) {
   const { actorProfile, impersonation } = useAuth();
   if (!actorProfile || impersonation || !canReadPhotoAppointment(appointment, actorProfile)) return null;
