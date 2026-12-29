@@ -1,4 +1,5 @@
 import { useId, useState } from 'react';
+import { franchiseEnCentimes } from '@/features/leads/franchise';
 import { useQuery } from '@tanstack/react-query';
 import { Gift } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -121,12 +122,8 @@ function Chiffrage({ lead, guide, variante, achat, setAchat, disabled, onChoose 
   const [coutProduit, setCoutProduit] = useState('');
   const id = useId();
   const ttc = centimes(facture);
-  let franchiseInitiale = '';
-  if (lead.franchise_amount != null && lead.franchise_type === 'euro') {
-    franchiseInitiale = String(lead.franchise_amount);
-  } else if (lead.franchise_type === 'percent' && lead.franchise_amount != null && ttc !== null) {
-    franchiseInitiale = String(Math.round(ttc * lead.franchise_amount / 100) / 100);
-  }
+  const franchiseCalculee = franchiseEnCentimes(lead.franchise_amount, lead.franchise_type, ttc);
+  const franchiseInitiale = franchiseCalculee == null ? '' : String(franchiseCalculee / 100);
   const franchise = franchiseSaisie ?? franchiseInitiale;
   const retenue = centimes(franchise);
   const resultat = calculerBudgetCadeau(guide.rules, {

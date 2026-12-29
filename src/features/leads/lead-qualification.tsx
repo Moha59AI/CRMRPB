@@ -7,6 +7,7 @@ import { lienItineraire } from '@/services/adresse-service';
 import { LeadAddressFields, type ValeurAdresseLead } from './lead-address-fields';
 import { ProcedureAssureur } from './procedure-assureur';
 import { ChampAssureur } from './champ-assureur';
+import { FranchiseInput } from './franchise-input';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
@@ -18,7 +19,7 @@ import { LIBELLE_VITRAGE } from './lead-shared';
  * Qualification vitrage.
  *
  * Ce sont les questions du premier appel : quel vitrage, y a-t-il une caméra
- * derrière le pare-brise, quelle assurance, quel reste à charge. Elles
+ * derrière le pare-brise, quelle assurance, quelle franchise. Elles
  * déterminent le prix, la durée d'intervention et ce qu'on annonce au client.
  *
  * Chaque champ est enregistré à la sortie du champ — au téléphone, on n'a pas
@@ -187,28 +188,9 @@ export function LeadQualification({ lead, onUpdate, desactive }: LeadQualificati
             id="insurance" valeur={lead.insurance}
             onChange={(v) => onUpdate({ insurance: v })} desactive={desactive}
           />
-          <div className="space-y-1.5">
-            <Label htmlFor="franchise">Reste à charge</Label>
-            <div className="relative">
-              <Input
-                id="franchise" type="number" inputMode="decimal" min={0} step="0.01"
-                value={lead.franchise_amount ?? ''}
-                placeholder="Non su"
-                disabled={desactive}
-                className="rounded-lg pr-7 tabular"
-                onChange={(e) => {
-                  const brut = e.target.value;
-                  onUpdate({
-                    franchise_amount: brut === '' ? null : Number(brut),
-                    franchise_type: brut === '' ? null : 'euro',
-                  });
-                }}
-              />
-              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
-                €
-              </span>
-            </div>
-          </div>
+          <FranchiseInput key={lead.id} id="franchise"
+            amount={lead.franchise_amount} unit={lead.franchise_type} disabled={desactive}
+            onChange={(franchise_amount, franchise_type) => onUpdate({ franchise_amount, franchise_type })} />
           <div className="sm:col-span-2">
             <ChampTexte
               id="offer" label="Offre / cadeau annoncé" valeur={lead.offer}

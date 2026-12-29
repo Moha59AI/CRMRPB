@@ -43,6 +43,7 @@ import {
 } from '@/services/planning-service';
 import { fetchProfiles } from '@/services/profiles-service';
 import { lienItineraire } from '@/services/adresse-service';
+import { lireFranchise } from '@/features/leads/franchise';
 import { fetchAffaireByCaseId } from '@/services/affaires-service';
 import { useEstMobile } from '@/hooks/use-media-query';
 import { syncOnify } from '@/features/integrations/onify/onify-service';
@@ -2333,7 +2334,9 @@ function GlassOperationalEditor({ caseData, lead }: { caseData: WindscreenCase; 
   const saveMutation = useMutation({
     mutationFn: () => {
       const gift = optionalText(form.gift);
-      const franchiseAmount = optionalAmount(form.franchiseAmount);
+      const franchiseAmount = lireFranchise(form.franchiseAmount, form.franchiseType);
+      if (franchiseAmount === undefined) throw new Error(form.franchiseType === 'percent'
+        ? 'Le taux doit être compris entre 0 et 100 %.' : 'Montant de franchise invalide.');
       const details: GlassOperationalDetails = {
         intervention_address: optionalText(form.interventionAddress),
         intervention_postal_code: optionalText(form.interventionPostalCode),
@@ -2508,6 +2511,7 @@ function GlassOperationalEditor({ caseData, lead }: { caseData: WindscreenCase; 
                   id={`glass-${caseData.id}-franchise`}
                   type="number"
                   min={0}
+                  max={form.franchiseType === 'percent' ? 100 : 99_999_999.99}
                   step="0.01"
                   inputMode="decimal"
                   value={form.franchiseAmount}
@@ -2527,7 +2531,7 @@ function GlassOperationalEditor({ caseData, lead }: { caseData: WindscreenCase; 
                   </SelectContent>
                 </Select>
               </div>
-              <p className="text-[10px] text-muted-foreground">Vide = montant encore inconnu. Le zéro reste une vraie valeur.</p>
+              <p className="text-[10px] text-muted-foreground">Vide = montant encore inconnu. Le zéro reste une vraie valeur. Un taux est conservé en % sans conversion automatique.</p>
             </div>
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
               <div className="min-w-0 space-y-1.5">

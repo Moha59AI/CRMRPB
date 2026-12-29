@@ -9,6 +9,7 @@ import { lienItineraire } from '@/services/adresse-service';
 import { LIBELLE_VITRAGE } from '@/features/leads/lead-shared';
 import { LeadAddressFields, type ValeurAdresseLead } from '@/features/leads/lead-address-fields';
 import { ChampAssureur } from '@/features/leads/champ-assureur';
+import { FranchiseInput } from '@/features/leads/franchise-input';
 import { LeadReferrerField } from '@/features/leads/lead-referrer-field';
 import { OffreDossier } from '@/features/offres/offre-dossier';
 import { useCatalogueOffres } from '@/features/offres/offres-service';
@@ -157,21 +158,9 @@ function AdresseInterventionEditor({ lead, onUpdate, disabled }: LeadOverviewSum
 }
 
 function FranchiseEditor({ lead, onUpdate, disabled }: LeadOverviewSummaryProps) {
-  return <div className="space-y-1.5">
-    <Label htmlFor={`resume-${lead.id}-franchise`}>Reste à charge</Label>
-    <div className="relative max-w-xs">
-      <Input id={`resume-${lead.id}-franchise`} type="number" inputMode="decimal" min={0} step="0.01"
-        value={lead.franchise_amount ?? ''} disabled={disabled} className="rounded-lg pr-7 tabular" placeholder="Non su"
-        onChange={(event) => {
-          const value = event.target.value;
-          onUpdate({ franchise_amount: value === '' ? null : Number(value),
-            franchise_type: value === '' ? null : (lead.franchise_type ?? 'euro') });
-        }} />
-      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
-        {lead.franchise_type === 'percent' ? '%' : '€'}
-      </span>
-    </div>
-  </div>;
+  return <FranchiseInput key={lead.id} id={`resume-${lead.id}-franchise`}
+    amount={lead.franchise_amount} unit={lead.franchise_type} disabled={disabled}
+    onChange={(franchise_amount, franchise_type) => onUpdate({ franchise_amount, franchise_type })} />;
 }
 
 function OffreAnnonceeEditor({ lead, onUpdate, disabled }: LeadOverviewSummaryProps) {

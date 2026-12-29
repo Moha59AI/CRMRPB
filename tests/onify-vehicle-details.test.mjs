@@ -13,11 +13,13 @@ const sources = await Promise.all([
   readFile(new URL('../src/features/dossier/onify-glass-handoff.tsx', import.meta.url), 'utf8'),
   readFile(new URL('../src/features/dossier/lead-overview-summary.tsx', import.meta.url), 'utf8'),
   readFile(new URL('../src/features/dossier/options-pare-brise.tsx', import.meta.url), 'utf8'),
+  readFile(new URL('../src/features/leads/franchise-input.tsx', import.meta.url), 'utf8'),
+  readFile(new URL('../src/features/leads/franchise.ts', import.meta.url), 'utf8'),
 ]);
 const compiler = (source) => ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
-const [detailsJs, handoffJs, summaryJs, optionsJs] = sources.map(compiler);
+const [detailsJs, handoffJs, summaryJs, optionsJs, franchiseInputJs, franchiseJs] = sources.map(compiler);
 
 function charger(code, modules = {}) {
   const module = { exports: {} };
@@ -230,6 +232,11 @@ const { OptionsPareBrise } = charger(optionsJs, {
   '@/components/ui/label': { Label: (props) => createElement('label', props) },
 });
 const contenuSimple = ({ children }) => createElement('div', null, children);
+const { FranchiseInput } = charger(franchiseInputJs, {
+  '@/components/ui/input': { Input: (props) => createElement('input', props) },
+  '@/components/ui/label': { Label: (props) => createElement('label', props) },
+  './franchise': charger(franchiseJs),
+});
 const { LeadOverviewSummary } = charger(summaryJs, {
   '@/components/ui/button': { Button: ({ children }) => createElement('button', { type: 'button' }, children) },
   '@/components/ui/input': { Input: (props) => createElement('input', props) },
@@ -244,6 +251,7 @@ const { LeadOverviewSummary } = charger(summaryJs, {
   '@/features/leads/lead-shared': { LIBELLE_VITRAGE: { windshield: 'Pare-brise' } },
   '@/features/leads/lead-address-fields': { LeadAddressFields: ({idPrefix}) => createElement('label', { htmlFor: idPrefix }, 'Adresse') },
   '@/features/leads/lead-referrer-field': { LeadReferrerField: ({ value }) => createElement('label', null, `Parrain ou marraine : ${value ?? 'non renseigné'}`) },
+  '@/features/leads/franchise-input': { FranchiseInput },
   '@/features/leads/champ-assureur': { ChampAssureur: ({id}) => createElement('label', { htmlFor: id }, 'Assureur') },
   '@/features/offres/offre-dossier': { OffreDossier: ({ complement }) => createElement('div', null, complement) },
   '@/features/offres/modele-offre-editor': { ModeleOffreEditor: ({ lead }) => createElement('div', null,
