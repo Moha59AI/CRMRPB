@@ -172,8 +172,11 @@ export function ClocheNotifications({
 }) {
   const { profile } = useAuth();
   const planningSeulement = profile?.role === 'technician';
-  const CLE_NOTIFICATIONS = useMemo(() => ['notifications', profile?.id, planningSeulement] as const, [profile?.id, planningSeulement]);
-  const CLE_COMPTEUR = useMemo(() => ['notifications-unread-count', profile?.id, planningSeulement] as const, [profile?.id, planningSeulement]);
+  const identite = useMemo(() => ({
+    userId: profile?.id ?? '', workspaceId: profile?.workspace_id ?? '',
+  }), [profile?.id, profile?.workspace_id]);
+  const CLE_NOTIFICATIONS = useMemo(() => ['notifications', identite.userId, identite.workspaceId, planningSeulement] as const, [identite, planningSeulement]);
+  const CLE_COMPTEUR = useMemo(() => ['notifications-unread-count', identite.userId, identite.workspaceId, planningSeulement] as const, [identite, planningSeulement]);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [ouvert, setOuvert] = useState(false);
@@ -196,8 +199,11 @@ export function ClocheNotifications({
     refetch: rechargerNotifications,
   } = useQuery({
     queryKey: CLE_NOTIFICATIONS,
-    queryFn: () => fetchNotifications(50, planningSeulement),
-    enabled: !!profile?.id,
+    queryFn: () => fetchNotifications(identite, 50, planningSeulement),
+    enabled: !!identite.userId && !!identite.workspaceId,
+    // Realtime reste prioritaire ; le polling rattrape une connexion suspendue.
+    refetchInterval: planningSeulement ? false : 30_000,
+    refetchOnWindowFocus: true,
   });
 
   const {
@@ -205,8 +211,10 @@ export function ClocheNotifications({
     refetch: rechargerCompteur,
   } = useQuery({
     queryKey: CLE_COMPTEUR,
-    queryFn: () => compterNonLues(planningSeulement),
-    enabled: !!profile?.id,
+    queryFn: () => compterNonLues(identite, planningSeulement),
+    enabled: !!identite.userId && !!identite.workspaceId,
+    refetchInterval: planningSeulement ? false : 30_000,
+    refetchOnWindowFocus: true,
   });
 
   const minuteurRafraichissement = useRef<number | null>(null);
@@ -215,6 +223,7 @@ export function ClocheNotifications({
     if (!profile?.id) return;
 
     const desabonner = ecouterNotifications(profile.id, (notification) => {
+      if (notification.user_id !== identite.userId || notification.workspace_id !== identite.workspaceId) return;
       if (planningSeulement && notification.type !== 'glass_ordered') return;
       queryClient.setQueryData<Notification[]>(CLE_NOTIFICATIONS, (actuelles = []) => {
         if (actuelles.some((actuelle) => actuelle.id === notification.id)) return actuelles;
@@ -255,7 +264,7 @@ export function ClocheNotifications({
         window.clearTimeout(minuteurRafraichissement.current);
       }
     };
-  }, [profile?.id, queryClient, alertes, planningSeulement, CLE_NOTIFICATIONS, CLE_COMPTEUR]);
+  }, [profile?.id, queryClient, alertes, planningSeulement, CLE_NOTIFICATIONS, CLE_COMPTEUR, identite]);
 
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
@@ -308,7 +317,7 @@ export function ClocheNotifications({
     if (notification.read) return;
     const annuler = mettreAJourLocalement(notification.id);
     try {
-      await marquerLue(notification.id);
+      await marquerLue(notification.id, identite);
     } catch (error) {
       annuler();
       toast.error('Notification non modifiée', {
@@ -333,7 +342,7 @@ export function ClocheNotifications({
     queryClient.setQueryData(CLE_COMPTEUR, 0);
 
     try {
-      await marquerToutesLues(planningSeulement);
+      await marquerToutesLues(identite, planningSeulement);
     } catch (error) {
       queryClient.setQueryData(CLE_NOTIFICATIONS, listeAvant);
       queryClient.setQueryData(CLE_COMPTEUR, compteurAvant);
@@ -355,6 +364,8 @@ export function ClocheNotifications({
       onOpenChange={(prochainEtat) => {
         if (prochainEtat) {
           idsALOuverture.current = new Set(notifications.map((notification) => notification.id));
+          setFiltre('toutes');
+          recharger();
         }
         setOuvert(prochainEtat);
       }}

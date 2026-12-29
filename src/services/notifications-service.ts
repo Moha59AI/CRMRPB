@@ -7,15 +7,19 @@
 import { supabase } from '@/lib/supabase';
 import type { Notification } from '@/types';
 
-export async function fetchNotifications(limite = 30, planningSeulement = false): Promise<Notification[]> {
-  const { data: userData } = await supabase.auth.getUser();
-  const userId = userData.user?.id;
-  if (!userId) return [];
+interface IdentiteNotifications {
+  userId: string;
+  workspaceId: string;
+}
 
+export async function fetchNotifications(
+  identite: IdentiteNotifications, limite = 30, planningSeulement = false,
+): Promise<Notification[]> {
   const demande = supabase
     .from('notifications')
     .select('*')
-    .eq('user_id', userId)
+    .eq('user_id', identite.userId)
+    .eq('workspace_id', identite.workspaceId)
     .order('created_at', { ascending: false })
     .limit(limite);
   const { data, error } = await (planningSeulement ? demande.eq('type', 'glass_ordered') : demande);
@@ -24,12 +28,11 @@ export async function fetchNotifications(limite = 30, planningSeulement = false)
   return (data ?? []) as Notification[];
 }
 
-export async function compterNonLues(planningSeulement = false): Promise<number> {
+export async function compterNonLues(identite: IdentiteNotifications, planningSeulement = false): Promise<number> {
   if (planningSeulement) {
-    const { data: session } = await supabase.auth.getUser();
-    if (!session.user) return 0;
     const { count, error } = await supabase.from('notifications').select('id', { head: true, count: 'exact' })
-      .eq('user_id', session.user.id).eq('type', 'glass_ordered').eq('read', false);
+      .eq('user_id', identite.userId).eq('workspace_id', identite.workspaceId)
+      .eq('type', 'glass_ordered').eq('read', false);
     if (error) throw new Error(error.message);
     return count ?? 0;
   }
@@ -38,17 +41,17 @@ export async function compterNonLues(planningSeulement = false): Promise<number>
   return (data as number) ?? 0;
 }
 
-export async function marquerLue(id: string): Promise<void> {
-  const { error } = await supabase.from('notifications').update({ read: true }).eq('id', id);
+export async function marquerLue(id: string, identite: IdentiteNotifications): Promise<void> {
+  const { error } = await supabase.from('notifications').update({ read: true }).eq('id', id)
+    .eq('user_id', identite.userId).eq('workspace_id', identite.workspaceId);
   if (error) throw new Error(error.message);
 }
 
-export async function marquerToutesLues(planningSeulement = false): Promise<number> {
+export async function marquerToutesLues(identite: IdentiteNotifications, planningSeulement = false): Promise<number> {
   if (planningSeulement) {
-    const { data: session } = await supabase.auth.getUser();
-    if (!session.user) return 0;
     const { count, error } = await supabase.from('notifications').update({ read: true }, { count: 'exact' })
-      .eq('user_id', session.user.id).eq('type', 'glass_ordered').eq('read', false);
+      .eq('user_id', identite.userId).eq('workspace_id', identite.workspaceId)
+      .eq('type', 'glass_ordered').eq('read', false);
     if (error) throw new Error(error.message);
     return count ?? 0;
   }
