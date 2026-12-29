@@ -90,3 +90,11 @@ verify_jwt = false
 
 [functions.claim-declarations]
 verify_jwt = false
+
+# onoff-admin verifies the session with Auth and checks the configured owner and role.
+[functions.onoff-admin]
+verify_jwt = false
+
+# Onoff authenticates with its dedicated X-API-KEY instead of a Supabase JWT.
+[functions.onoff-webhook]
+verify_jwt = false

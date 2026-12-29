@@ -4,6 +4,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { OnoffSettings } from './onoff/onoff-settings';
 
 interface IntegrationCard {
   name: string;
@@ -73,6 +74,7 @@ export function IntegrationsListPage() {
       />
       <div className="p-3 sm:p-6">
         <div className="grid gap-4 sm:grid-cols-2">
+          <OnoffSettings />
           {integrations.map((integration) => {
             const Icon = integration.icon;
             return (
