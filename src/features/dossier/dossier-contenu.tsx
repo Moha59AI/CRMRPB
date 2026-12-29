@@ -175,7 +175,7 @@ export function DossierContenu({
 
   if (onglet === 'documents') {
     return <>
-      {actorProfile?.dans_zone_test && !impersonation && <div className="mx-auto mb-4 max-w-3xl"><PhotosInterventionFiche dossierId={lead.id} /></div>}
+      {actorProfile && !impersonation && ['admin', 'manager', 'advisor'].includes(actorProfile.role) && <div className="mx-auto mb-4 max-w-3xl"><PhotosInterventionFiche dossierId={lead.id} /></div>}
       <DocumentsClientPanel lead={lead} />
     </>;
   }

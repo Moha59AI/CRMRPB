@@ -1,41 +1,218 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Camera, Download, Eye, ImagePlus, Loader2, LockKeyhole } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { useAuth } from '@/features/auth/auth-context';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
+import { LIBELLE_STATUT_RDV } from '@/features/calendar/statut-rendez-vous';
+import type { AppointmentStatus, Profile } from '@/types';
+import {
+  canReadPhotoAppointment, canUploadPhotoAppointment, listPhotoAppointments, listPilotPhotos, photoDossierAppointmentsKey,
+  photoKey, uploadInterventionPhoto, type PhotoAppointment, type PhotoKind,
+} from './photos-intervention-service';
 
-import { listPilotPhotos } from './photos-intervention-service';
+type Actor = Pick<Profile, 'id' | 'workspace_id' | 'role'>;
+type Photo = Awaited<ReturnType<typeof listPilotPhotos>>[number];
 
+const kinds = ['avant', 'apres', 'kilometrage'] as const;
+const labelKind: Record<PhotoKind, string> = { avant: 'Avant', apres: 'Après', kilometrage: 'Kilométrage' };
+const rdvDate = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const takenDate = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+function labelRendezVous(rdv: PhotoAppointment) {
+  return `${rdvDate.format(new Date(rdv.start_time))} · ${rdv.at_workshop === true ? 'Atelier' : rdv.at_workshop === false ? 'Domicile / mobile' : 'Lieu non renseigné'} · ${LIBELLE_STATUT_RDV[rdv.status as AppointmentStatus] ?? rdv.status}`;
+}
+
+function SectionPhotos({ children }: { children: React.ReactNode }) {
+  return <section className="min-w-0 space-y-3 rounded-xl border border-border bg-card p-3 sm:p-4" aria-label="Photos de l’intervention">
+    <div className="flex items-start gap-2.5">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><Camera className="size-5" aria-hidden /></span>
+      <div className="min-w-0">
+        <h3 className="text-sm font-bold">Photos de l’intervention</h3>
+        <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">Avant, après et compteur kilométrique : des preuves distinctes, sans changer le dossier ni son kilométrage.</p>
+      </div>
+    </div>
+    {children}
+    <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground"><LockKeyhole className="mt-0.5 size-3.5 shrink-0" aria-hidden /> Stockage privé du CRM. Les photos ne sont pas envoyées automatiquement à Onify.</p>
+  </section>;
+}
+
+/** Staff Documents tab. An exact appointment must be selected when there are
+ * several visits, to avoid attaching pictures to the wrong intervention. */
 export function PhotosInterventionFiche({ dossierId }: { dossierId: string }) {
-  const [message,setMessage] = useState('');
+  const { actorProfile, impersonation } = useAuth();
+  if (!actorProfile || impersonation || !['admin', 'manager', 'advisor'].includes(actorProfile.role)) return null;
+  return <PhotosInterventionDossier key={`${actorProfile.workspace_id}:${actorProfile.id}:${dossierId}`} dossierId={dossierId} actor={actorProfile} />;
+}
+
+function PhotosInterventionDossier({ dossierId, actor }: { dossierId: string; actor: Actor }) {
+  const [selectedId, setSelectedId] = useState('');
+  const appointments = useQuery({ queryKey: photoDossierAppointmentsKey(actor.workspace_id, dossierId, actor.id),
+    queryFn: () => listPhotoAppointments(actor.workspace_id, dossierId) });
+  const eligible = appointments.data?.filter((rdv) => canReadPhotoAppointment(rdv, actor)) ?? [];
+  const selected = eligible.find(rdv => rdv.id === selectedId) ?? (eligible.length === 1 ? eligible[0] : null);
+  return <SectionPhotos>
+    {appointments.isPending ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden /> Chargement des rendez-vous…</p>
+      : appointments.isError ? <div role="alert" className="rounded-lg border border-border p-3 text-xs">Impossible de charger les rendez-vous. <Button type="button" size="sm" variant="link" onClick={() => void appointments.refetch()}>Réessayer</Button></div>
+      : !eligible.length ? <p className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">Aucun rendez-vous d’intervention rattaché à cette fiche. Rattache d’abord le rendez-vous dans le planning pour enregistrer ses photos.</p>
+      : <>
+        {eligible.length > 1 ? <label className="block space-y-1 text-xs font-medium">
+          <span>Intervention concernée</span>
+          <select className="min-h-11 w-full rounded-lg border border-input bg-background px-2.5 text-sm" value={selected?.id ?? ''} onChange={(event) => setSelectedId(event.target.value)}>
+            <option value="">Choisir le rendez-vous</option>
+            {eligible.map(rdv => <option key={rdv.id} value={rdv.id}>{labelRendezVous(rdv)}</option>)}
+          </select>
+        </label> : selected && <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs font-medium text-muted-foreground">{labelRendezVous(selected)}</p>}
+        {selected ? <PhotoControls key={selected.id} appointment={selected} actor={actor} /> : <p className="text-xs text-muted-foreground">Sélectionne le rendez-vous exact avant de prendre ou importer les photos.</p>}
+      </>}
+  </SectionPhotos>;
+}
+
+/** The planning is shared with technicians, but photographs are not. Only
+ * the assigned technician can mount the controls for his own appointment. */
+export function PhotosRendezVousPlanning({ appointment }: { appointment: PhotoAppointment }) {
+  const { actorProfile, impersonation } = useAuth();
+  if (!actorProfile || impersonation || !canReadPhotoAppointment(appointment, actorProfile)) return null;
+  return <SectionPhotos><PhotoControls key={`${actorProfile.id}:${appointment.id}`} appointment={appointment} actor={actorProfile} compact /></SectionPhotos>;
+}
+
+function PhotoControls({ appointment, actor, compact = false }: { appointment: PhotoAppointment; actor: Actor; compact?: boolean }) {
+  const queryClient = useQueryClient();
+  const canUpload = canUploadPhotoAppointment(appointment, actor);
+  const [sending, setSending] = useState<{ kind: PhotoKind; done: number; total: number } | null>(null);
+  const lock = useRef(false);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const [preview, setPreview] = useState<{ url: string; kind: PhotoKind } | null>(null);
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
+
   const photos = useQuery({
-    queryKey: ['photos-intervention-pilote-fiche', dossierId],
-    queryFn: async () => {
-      const { data, error } = await supabase.from('appointments').select('id').eq('lead_id',dossierId).eq('type','intervention');
-      if (error) throw error;
-      return listPilotPhotos(data.map((row) => row.id));
-    },
+    queryKey: [...photoKey(appointment.id), actor.workspace_id, actor.id],
+    queryFn: () => listPilotPhotos([appointment.id], actor.workspace_id),
     refetchInterval: 10000,
   });
-  async function ouvrir(path: string) {
-    setMessage('');
-    const { data, error } = await supabase.storage.from('intervention-photos').download(path);
-    if (error || !data) { setMessage('Photo indisponible. Réessaie dans un instant.'); return; }
-    const url = URL.createObjectURL(data);
-    const link = document.createElement('a');
-    link.href = url; link.download = 'photo-intervention.jpg'; link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+
+  async function ajouter(files: File[], kind: PhotoKind) {
+    if (!files.length || lock.current || !canUpload) return;
+    lock.current = true;
+    setSending({ kind, done: 0, total: files.length });
+    setMessage(null);
+    let ok = 0;
+    const errors: string[] = [];
+    try {
+      // Sequential uploads avoid trying to decode several phone-sized images
+      // at once on an iPhone. The appointment is captured, never inferred.
+      for (let i = 0; i < files.length; i++) {
+        try {
+          await uploadInterventionPhoto({ appointmentId: appointment.id, expectedLeadId: appointment.lead_id, expectedCaseId: appointment.case_id, actor, kind, file: files[i] });
+          ok++;
+        } catch (error) {
+          errors.push(error instanceof Error ? error.message : 'Envoi non confirmé.');
+        }
+        if (active.current) setSending({ kind, done: i + 1, total: files.length });
+      }
+      if (active.current) {
+        setMessage({ text: errors.length
+          ? `${ok}/${files.length} photo(s) ${labelKind[kind].toLowerCase()} enregistrée(s). ${errors.length} échec(s) : ${[...new Set(errors)].join(' ')}`
+          : `${ok} photo(s) ${labelKind[kind].toLowerCase()} enregistrée(s) dans cette intervention.`, error: errors.length > 0 });
+      }
+    } finally {
+      lock.current = false;
+      if (active.current) setSending(null);
+      void queryClient.invalidateQueries({ queryKey: photoKey(appointment.id) });
+      if (appointment.lead_id) void queryClient.invalidateQueries({ queryKey: ['photos-intervention-pilote-fiche', appointment.lead_id] });
+    }
   }
-  return <section className="rounded-xl border bg-card p-4">
-    <h3 className="mb-2 font-semibold">Photos avant / après la pose</h3>
-    {photos.isPending && <p className="text-sm">Chargement…</p>}
-    {photos.isError && <p role="alert" className="text-sm">Impossible de charger les photos.</p>}
-    {photos.data?.length === 0 && <p className="text-sm text-muted-foreground">Pas encore de photo d’intervention.</p>}
-    <div className="grid gap-3 sm:grid-cols-2">{(['avant','apres'] as const).map(kind => {
-      const items = photos.data?.filter(photo => photo.kind === kind) ?? [];
-      if (!items.length) return null;
-      return <div key={kind}><h4 className="text-sm font-medium">{kind === 'avant' ? 'Avant' : 'Après'}</h4>
-        {items.map((photo,index) => <button key={photo.id} type="button" className="block min-h-11 text-sm underline"
-          onClick={() => void ouvrir(photo.storage_path)}>Télécharger la photo {index+1}</button>)}</div>;
-    })}</div>
-    {message && <p role="status" className="text-sm">{message}</p>}
-  </section>;
+
+  async function ouvrir(photo: Photo, kind: PhotoKind, download = false) {
+    if (openingId) return;
+    setMessage(null);
+    // Never use a public URL for private intervention evidence.
+    if (!photo.storage_path.startsWith(`${actor.workspace_id}/${appointment.id}/`)) {
+      setMessage({ text: 'Cette photo ne correspond pas au rendez-vous sélectionné.', error: true }); return;
+    }
+    setOpeningId(photo.id);
+    try {
+      const { data, error } = await supabase.storage.from('intervention-photos').download(photo.storage_path);
+      if (error || !data || !data.size) throw Error('Photo indisponible. Réessaie dans un instant.');
+      if (!active.current) return;
+      const url = URL.createObjectURL(data);
+      if (download) {
+        const link = document.createElement('a');
+        link.href = url; link.download = `photo-${kind}-intervention.jpg`;
+        document.body.appendChild(link); link.click(); link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+      } else setPreview({ url, kind });
+    } catch (error) {
+      if (active.current) setMessage({ text: error instanceof Error ? error.message : 'Photo indisponible.', error: true });
+    } finally { if (active.current) setOpeningId(null); }
+  }
+
+  return <div className="space-y-3">
+    {!canUpload && <p className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">{!(appointment.lead_id || appointment.case_id)
+      ? 'Rendez-vous non rattaché à une fiche client : aucune nouvelle photo ne peut être envoyée.'
+      : 'Consultation uniquement pour ce rendez-vous.'}</p>}
+    {photos.isPending && <p role="status" className="text-xs text-muted-foreground">Chargement des photos…</p>}
+    {photos.isError && <p role="alert" className="text-xs text-urgent">Impossible de vérifier les photos enregistrées. <Button type="button" variant="link" size="sm" onClick={() => void photos.refetch()}>Réessayer</Button></p>}
+    <div className={cn("grid min-w-0 gap-3", !compact && "sm:grid-cols-2 xl:grid-cols-3")}>
+      {kinds.map(kind => <PhotoGroup key={kind} kind={kind} items={photos.isError ? undefined : photos.data?.filter(photo => photo.kind === kind)}
+        photoError={photos.isError} canUpload={canUpload} busy={!!sending}
+        onFiles={files => void ajouter(files, kind)} openingId={openingId}
+        onOpen={photo => void ouvrir(photo, kind)} onDownload={photo => void ouvrir(photo, kind, true)} />)}
+    </div>
+    {sending && <p role="status" className="flex items-center gap-2 rounded-lg bg-muted p-2.5 text-xs"><Loader2 className="size-4 animate-spin" aria-hidden /> Envoi {labelKind[sending.kind].toLowerCase()} : {sending.done}/{sending.total}…</p>}
+    {message && <p role={message.error ? 'alert' : 'status'} className={cn('rounded-lg border p-2.5 text-xs leading-relaxed', message.error ? 'border-urgent/25 bg-urgent-soft' : 'border-done/25 bg-done-soft text-done')}>{message.text}</p>}
+    <Dialog open={!!preview} onOpenChange={open => { if (!open) setPreview(null); }}>
+      <DialogContent className="max-w-[calc(100vw-1.5rem)] sm:max-w-2xl">
+        <DialogHeader><DialogTitle>Photo {preview && labelKind[preview.kind].toLowerCase()}</DialogTitle><DialogDescription>Image enregistrée dans ce rendez-vous, accès privé.</DialogDescription></DialogHeader>
+        {preview && <img src={preview.url} alt={`Photo ${labelKind[preview.kind].toLowerCase()} de l’intervention`} className="max-h-[70vh] w-full rounded-lg object-contain" />}
+      </DialogContent>
+    </Dialog>
+  </div>;
+}
+
+function PhotoGroup({ kind, items, photoError, canUpload, busy, onFiles, openingId, onOpen, onDownload }: {
+  kind: PhotoKind; items?: Photo[]; photoError: boolean; canUpload: boolean; busy: boolean;
+  onFiles: (files: File[]) => void; openingId: string | null; onOpen: (photo: Photo) => void; onDownload: (photo: Photo) => void;
+}) {
+  const camera = useRef<HTMLInputElement>(null);
+  const importRef = useRef<HTMLInputElement>(null);
+  const label = labelKind[kind];
+  const changed = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = '';
+    if (files.length) onFiles(files);
+  };
+  return <div className="min-w-0 rounded-xl border border-border bg-muted/30 p-3">
+    <div className="mb-2 flex items-center justify-between gap-2">
+      <h4 className="flex items-center gap-1.5 text-sm font-bold"><span className={cn('size-2 rounded-full', kind === 'avant' ? 'bg-due' : kind === 'apres' ? 'bg-done' : 'bg-primary')} aria-hidden /> {label}</h4>
+      <span className="rounded-full bg-background px-2 py-1 text-[11px] font-semibold tabular-nums">{photoError || !items ? '—' : items.length} photo{items?.length === 1 ? '' : 's'}</span>
+    </div>
+    {kind === 'kilometrage' && <p className="mb-2 text-xs text-muted-foreground">Photographie le compteur lisible. Le kilométrage saisi reste inchangé.</p>}
+    {canUpload && <div className="space-y-2">
+      <input ref={camera} type="file" accept="image/*" capture="environment" hidden disabled={busy} aria-label={`Appareil photo ${label.toLowerCase()}`} onChange={changed} />
+      <input ref={importRef} type="file" accept="image/*" multiple hidden disabled={busy} aria-label={`Importer photos ${label.toLowerCase()}`} onChange={changed} />
+      <Button type="button" className="min-h-11 w-full gap-2 rounded-lg" disabled={busy} onClick={() => camera.current?.click()}><Camera className="size-4 shrink-0" aria-hidden /> Photo {label.toLowerCase()}</Button>
+      <Button type="button" variant="outline" className="min-h-11 w-full gap-2 rounded-lg" disabled={busy} onClick={() => importRef.current?.click()}><ImagePlus className="size-4 shrink-0" aria-hidden /> Importer {label.toLowerCase()}</Button>
+    </div>}
+    {items?.length ? <ul className="mt-3 space-y-2">
+      {items.map((photo, i) => <li key={photo.id} className="min-w-0 rounded-lg border border-border bg-card p-2">
+        <p className="text-xs font-medium">Photo {label.toLowerCase()} {i + 1}</p>
+        <p className="mt-0.5 text-[11px] text-muted-foreground">{takenDate.format(new Date(photo.created_at))}</p>
+        <div className="mt-2 grid grid-cols-2 gap-1.5">
+          <Button type="button" size="sm" variant="outline" className="min-h-10 gap-1 rounded-lg px-1.5 text-xs" disabled={!!openingId} onClick={() => onOpen(photo)}
+            aria-label={`Voir photo ${label.toLowerCase()} ${i + 1}`}><Eye className="size-3.5 shrink-0" aria-hidden /> Voir</Button>
+          <Button type="button" size="sm" variant="outline" className="min-h-10 gap-1 rounded-lg px-1.5 text-xs" disabled={!!openingId} onClick={() => onDownload(photo)}
+            aria-label={`Télécharger photo ${label.toLowerCase()} ${i + 1}`}><Download className="size-3.5 shrink-0" aria-hidden /> Télécharger</Button>
+        </div>
+      </li>)}
+    </ul> : items && !photoError ? <p className="mt-2.5 text-[11px] text-muted-foreground">Aucune photo {label.toLowerCase()} enregistrée.</p> : null}
+  </div>;
 }

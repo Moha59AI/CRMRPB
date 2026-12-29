@@ -1,3 +1,4 @@
+import { PhotosRendezVousPlanning } from '@/features/techniciens/photos-intervention';
 import { useEffect, useMemo, useState } from 'react';
 import { fondDepuis } from '@/features/dossier/dossier-constants';
 import { EtatErreur } from '@/components/EtatErreur';
@@ -1073,6 +1074,9 @@ function AppointmentDetailSheet({
                 longitude={appointment.longitude}
               />
             )}
+
+          {/* Evidence is independent of the appointment status and pilot GPS. */}
+          {open && appointment.type === 'intervention' && <PhotosRendezVousPlanning key={appointment.id} appointment={appointment} />}
 
           {/* Client : ou aller, qui appeler. C'est ce que le technicien
               regarde avant de partir ; ca ne doit dependre ni du champ

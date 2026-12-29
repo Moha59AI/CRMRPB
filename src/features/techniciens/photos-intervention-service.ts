@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
 
-export type PhotoKind = 'avant' | 'apres';
+export type PhotoKind = 'avant' | 'apres' | 'kilometrage';
 export const photoKey = (appointmentId: string) => ['photos-intervention-pilote', appointmentId];
 
 async function preparePhoto(file: File): Promise<Blob> {
@@ -47,11 +47,85 @@ export async function uploadPilotPhoto(input: {
     throw Error('Envoi non confirmé. Tu peux reprendre la photo ou réessayer.');
   }
 }
-export async function listPilotPhotos(appointmentIds: string[]) {
+export async function listPilotPhotos(appointmentIds: string[], workspaceId?: string) {
   if (!appointmentIds.length) return [];
-  const { data, error } = await supabase.from('intervention_photos')
+  let query = supabase.from('intervention_photos')
     .select('id,kind,storage_path,created_at').in('appointment_id', appointmentIds)
-    .in('kind', ['avant','apres']).order('created_at');
+    .in('kind', ['avant','apres','kilometrage']);
+  if (workspaceId) query = query.eq('workspace_id', workspaceId);
+  const { data, error } = await query.order('created_at');
   if (error) throw error;
   return data ?? [];
+}
+
+/** Photo entry point for the everyday CRM. An explicit, existing appointment is
+ * mandatory; a photo never creates an appointment or changes its status. */
+export type PhotoAppointment = {
+  id: string;
+  workspace_id: string;
+  lead_id: string | null;
+  case_id: string | null;
+  assigned_user_id: string | null;
+  type: string;
+  status: string;
+  start_time: string;
+  at_workshop?: boolean | null;
+};
+
+const PHOTO_APPOINTMENT_FIELDS = 'id,workspace_id,lead_id,case_id,assigned_user_id,type,status,start_time,at_workshop';
+
+export function photoDossierAppointmentsKey(workspaceId: string, dossierId: string, actorId: string) {
+  return ['photos-intervention-rdv', workspaceId, dossierId, actorId];
+}
+
+export async function listPhotoAppointments(workspaceId: string, dossierId: string): Promise<PhotoAppointment[]> {
+  const [direct, cases] = await Promise.all([
+    supabase.from('appointments').select(PHOTO_APPOINTMENT_FIELDS)
+      .eq('workspace_id', workspaceId).eq('lead_id', dossierId).eq('type', 'intervention'),
+    supabase.from('windscreen_cases').select('id').eq('workspace_id', workspaceId).eq('lead_id', dossierId),
+  ]);
+  if (direct.error || direct.data === null || cases.error || cases.data === null)
+    throw Error('Impossible de charger les rendez-vous de cette fiche.');
+  const caseIds = cases.data.map(row => row.id);
+  // A direct lead ID wins. Fall back only to a verified case ID when the
+  // appointment has no lead ID, never to a approximate name or date.
+  const linked = caseIds.length ? await supabase.from('appointments').select(PHOTO_APPOINTMENT_FIELDS)
+    .eq('workspace_id', workspaceId).is('lead_id', null).in('case_id', caseIds).eq('type', 'intervention')
+    : { data: [], error: null };
+  if (linked.error || linked.data === null) throw Error('Impossible de vérifier les rendez-vous rattachés au dossier.');
+  return [...new Map([...direct.data, ...linked.data].map(row => [row.id, row])).values()]
+    .sort((a, b) => b.start_time.localeCompare(a.start_time) || a.id.localeCompare(b.id));
+}
+
+export function canReadPhotoAppointment(
+  appointment: PhotoAppointment, actor: { id: string; workspace_id: string; role: string },
+) {
+  return appointment.workspace_id === actor.workspace_id && appointment.type === 'intervention'
+    && (['admin', 'manager', 'advisor'].includes(actor.role)
+      || (actor.role === 'technician' && appointment.assigned_user_id === actor.id));
+}
+
+export function canUploadPhotoAppointment(
+  appointment: PhotoAppointment, actor: { id: string; workspace_id: string; role: string },
+) {
+  return canReadPhotoAppointment(appointment, actor) && !!(appointment.lead_id || appointment.case_id)
+    && ['scheduled', 'confirmed', 'completed'].includes(appointment.status)
+    && ['admin', 'manager', 'advisor', 'technician'].includes(actor.role);
+}
+
+/** Re-read the exact appointment before sending a file. RLS and the private
+ * storage policies still make the authoritative access decision. */
+export async function uploadInterventionPhoto(input: {
+  appointmentId: string; expectedLeadId: string | null; expectedCaseId: string | null; actor: { id: string; workspace_id: string; role: string };
+  kind: PhotoKind; file: File;
+}) {
+  const { appointmentId, expectedLeadId, expectedCaseId, actor, kind, file } = input;
+  if (!expectedLeadId && !expectedCaseId) throw Error('Aucun dossier rattaché à ce rendez-vous.');
+  const exact = supabase.from('appointments').select(PHOTO_APPOINTMENT_FIELDS)
+    .eq('workspace_id', actor.workspace_id).eq('id', appointmentId).eq('type', 'intervention');
+  const { data, error } = await (expectedLeadId ? exact.eq('lead_id', expectedLeadId)
+    : exact.is('lead_id', null).eq('case_id', expectedCaseId!)).maybeSingle();
+  if (error || !data || !canUploadPhotoAppointment(data, actor))
+    throw Error('Ce rendez-vous ne permet plus d’ajouter des photos. Vérifie la fiche du planning.');
+  await uploadPilotPhoto({ workspaceId: actor.workspace_id, appointmentId, actorId: actor.id, kind, file });
 }
