@@ -41,10 +41,13 @@ export function InterventionCarteListe({
   // lettres : elles ont ete posees pour ce lieu-la. Un point au centre de la
   // commune n'en est pas un -- il menerait devant la mairie.
   const itineraire = i.geo_precision === 'exact' && i.latitude != null && i.longitude != null
-    ? lienItineraire({ latitude: i.latitude, longitude: i.longitude })
-    : i.adresse
-      ? lienItineraire({ address: i.adresse })
-      : null;
+    ? lienItineraire({
+      address: i.adresse,
+      latitude: i.latitude,
+      longitude: i.longitude,
+      geo_precision: i.geo_precision,
+    })
+    : lienItineraire({ address: i.adresse });
 
   return (
     <article

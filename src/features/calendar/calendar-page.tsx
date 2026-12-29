@@ -942,10 +942,17 @@ function AppointmentDetailSheet({
   const Icon = TYPE_ICONS[appointment.type] ?? CalendarIcon;
   const assigned = profiles.find((p) => p.id === appointment.assigned_user_id);
   const client = clientDuRendezVous(appointment as AppointmentAvecClient);
-  // L'itineraire part de l'adresse en texte : un rendez-vous repris de Google
-  // n'a pas ses propres coordonnees, et celles du lead peuvent designer un
-  // autre lieu que l'adresse affichee.
-  const itineraire = client.adresse ? lienItineraire({ address: client.adresse }) : null;
+  // Seules les coordonnées exactes du lieu propre au rendez-vous priment.
+  // Un rendez-vous importé ou sans lieu propre garde l'adresse affichée ;
+  // ne jamais emprunter des coordonnées du lead qui désignent un autre lieu.
+  const itineraire = lienItineraire({
+    address: client.adresse,
+    ...(appointment.address?.trim() ? {
+      latitude: appointment.latitude,
+      longitude: appointment.longitude,
+      geo_precision: appointment.geo_precision,
+    } : {}),
+  });
   const start = new Date(appointment.start_time);
   const end = new Date(appointment.end_time);
   const isPast = end.getTime() < Date.now();

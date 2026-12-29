@@ -236,17 +236,28 @@ export function precisionDe(s: AdresseSuggestion): 'exact' | 'approximatif' | nu
   return s.type === 'housenumber' || s.type === 'street' ? 'exact' : 'approximatif';
 }
 
-/** Lien vers un itineraire, pour le technicien qui part sur place. */
+/**
+ * Lien universel officiel Waze : ouvre l'application mobile si installée,
+ * sinon le site Waze. Aucun nom, téléphone ou identifiant CRM transmis.
+ * https://developers.google.com/waze/deeplinks
+ */
 export function lienItineraire(a: {
   address?: string | null; postal_code?: string | null; city?: string | null;
   latitude?: number | null; longitude?: number | null;
+  geo_precision?: 'exact' | 'approximatif' | null;
 }): string | null {
-  if (a.latitude != null && a.longitude != null) {
-    return `https://www.google.com/maps/dir/?api=1&destination=${a.latitude},${a.longitude}`;
+  const { latitude, longitude } = a;
+  // Un point approximatif (ou de précision inconnue explicitement) ne doit
+  // pas envoyer le technicien au centre de la commune.
+  const precisionUtilisable = a.geo_precision === 'exact' || a.geo_precision === undefined;
+  if (precisionUtilisable
+    && typeof latitude === 'number' && Number.isFinite(latitude) && Math.abs(latitude) <= 90
+    && typeof longitude === 'number' && Number.isFinite(longitude) && Math.abs(longitude) <= 180) {
+    return `https://waze.com/ul?ll=${encodeURIComponent(`${latitude},${longitude}`)}&navigate=yes`;
   }
 
-  const complet = [a.address, a.postal_code, a.city].filter(Boolean).join(' ');
+  const complet = [a.address, a.postal_code, a.city].map(part => part?.trim()).filter(Boolean).join(' ');
   if (!complet) return null;
 
-  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(complet)}`;
+  return `https://waze.com/ul?q=${encodeURIComponent(complet)}&navigate=yes`;
 }

@@ -42,6 +42,7 @@ import {
   createTask, fetchAppointments, fetchTasks, type AppointmentAvecClient,
 } from '@/services/planning-service';
 import { fetchProfiles } from '@/services/profiles-service';
+import { lienItineraire } from '@/services/adresse-service';
 import { fetchAffaireByCaseId } from '@/services/affaires-service';
 import { useEstMobile } from '@/hooks/use-media-query';
 import { syncOnify } from '@/features/integrations/onify/onify-service';
@@ -2362,14 +2363,11 @@ function GlassOperationalEditor({ caseData, lead }: { caseData: WindscreenCase; 
     onError: (error) => toast.error((error as Error)?.message || 'Enregistrement impossible'),
   });
 
-  const routeAddress = [
-    form.interventionAddress,
-    form.interventionPostalCode,
-    form.interventionCity,
-  ].map((part) => part.trim()).filter(Boolean).join(' ');
-  const routeHref = routeAddress
-    ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(routeAddress)}`
-    : null;
+  const routeHref = lienItineraire({
+    address: form.interventionAddress,
+    postal_code: form.interventionPostalCode,
+    city: form.interventionCity,
+  });
   const insuranceSource = caseData.franchise_source === 'onify'
     ? 'Onify'
     : caseData.franchise_source === 'lead'
