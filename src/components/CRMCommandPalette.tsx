@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, BellRing, LayoutDashboard, UserRoundPlus } from 'lucide-react';
 import type { NavSection } from '@/config/navigation';
+import { CHEQUES_URL } from '@/features/cheques/acces-cheques';
 import {
   CommandDialog,
   CommandEmpty,
@@ -17,6 +18,7 @@ interface CRMCommandPaletteProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   sections: NavSection[];
+  onNavigateExternal?: (path: string) => void;
 }
 
 /**
@@ -30,6 +32,7 @@ export function CRMCommandPalette({
   open,
   onOpenChange,
   sections,
+  onNavigateExternal,
 }: CRMCommandPaletteProps) {
   const navigate = useNavigate();
 
@@ -52,6 +55,10 @@ export function CRMCommandPalette({
 
   const ouvrir = (path: string, state?: Record<string, unknown>) => {
     onOpenChange(false);
+    if (path === CHEQUES_URL) {
+      if (cheminsDisponibles.has(path)) onNavigateExternal?.(path);
+      return;
+    }
     navigate(path, state ? { state } : undefined);
   };
 

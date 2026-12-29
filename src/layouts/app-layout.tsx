@@ -1,7 +1,7 @@
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { LogOut, Menu, Search, Activity, Moon } from 'lucide-react';
+import { LogOut, Menu, Search, Activity, Moon, Receipt } from 'lucide-react';
 import { navSections, settingsNavSections, type NavSection } from '@/config/navigation';
 import { cheminAutorise } from '@/config/permissions';
 import { SelecteurTheme } from '@/components/SelecteurTheme';
@@ -20,6 +20,7 @@ import { useLeadColorTheme } from '@/features/leads/use-lead-color-theme';
 import { CRMCommandPalette } from '@/components/CRMCommandPalette';
 import { DesktopTopHeader } from '@/components/DesktopTopHeader';
 import { ImpersonationBanner } from '@/features/auth/impersonation-banner';
+import { CHEQUES_URL, useAccesCheques } from '@/features/cheques/acces-cheques';
 
 const BabyphonePersonnel = lazy(() => import('@/features/babyphone'));
 
@@ -32,6 +33,7 @@ export function AppLayout() {
     && !impersonation && !profile.dans_zone_test;
   const dodoOuvert = accesPersonnel && location.pathname === '/today'
     && new URLSearchParams(location.search).get('module') === 'dodo';
+  const permissionCheques = useAccesCheques();
   const estMobile = useEstMobile();
   useTitrePage();
   useLeadColorTheme();
@@ -47,10 +49,15 @@ export function AppLayout() {
       .concat(accesPersonnel ? [{
         titre: 'Personnel',
         items: [{ label: 'Babyphone', icon: Moon, path: '/today?module=dodo', description: 'Dodo · espace privé' }],
+      }] : [])
+      .concat(permissionCheques ? [{
+        titre: 'Chèques',
+        items: [{ label: 'Chèques reçus', icon: Receipt, path: CHEQUES_URL,
+          description: permissionCheques === 'capture' ? 'Photographier un chèque' : 'Consulter et indexer les chèques' }],
       }] : []),
     // L'espace de travail compte autant que le role : basculer dans la zone
     // de test doit faire apparaitre ses modules, et en sortir les retirer.
-    [accesPersonnel, profile?.role, profile?.dans_zone_test]
+    [accesPersonnel, permissionCheques, profile?.role, profile?.dans_zone_test]
   );
   const sectionsRecherche = useMemo(() => {
     const cheminsDejaPresents = new Set<string>();
@@ -95,6 +102,14 @@ export function AppLayout() {
     navigate('/login');
   };
 
+  const naviguer = (path: string) => {
+    if (path === CHEQUES_URL) {
+      if (permissionCheques) window.location.assign(CHEQUES_URL);
+      return;
+    }
+    navigate(path);
+  };
+
   const isActive = (path: string) => {
     if (dodoOuvert) return path === '/today?module=dodo';
     if (path === '/settings' || path === '/finance') return location.pathname === path;
@@ -116,7 +131,7 @@ export function AppLayout() {
           <DesktopTopHeader
             sections={sectionsVisibles}
             isActive={isActive}
-            onNavigate={navigate}
+            onNavigate={naviguer}
             onOpenSearch={() => setCommandeOuverte(true)}
             onSignOut={handleSignOut}
             initials={initials}
@@ -149,7 +164,7 @@ export function AppLayout() {
               <TiroirNavigation
                 sections={sectionsVisibles}
                 estActif={isActive}
-                onNaviguer={navigate}
+                onNaviguer={naviguer}
                 initials={initials}
                 nom={[profile?.first_name, profile?.last_name].filter(Boolean).join(' ')}
                 role={profile?.role ?? null}
@@ -221,6 +236,7 @@ export function AppLayout() {
         <BarreOnglets
           role={profile?.role ?? null}
           dansZoneTest={profile?.dans_zone_test}
+          accesCheques={permissionCheques !== null}
           onOuvrirMenu={() => setTiroirOuvert(true)}
         />
       </main>
@@ -229,6 +245,7 @@ export function AppLayout() {
         open={commandeOuverte}
         onOpenChange={setCommandeOuverte}
         sections={sectionsRecherche}
+        onNavigateExternal={naviguer}
       />
     </div>
   );

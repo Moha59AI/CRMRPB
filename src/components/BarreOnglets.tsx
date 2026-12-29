@@ -1,9 +1,10 @@
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Menu } from 'lucide-react';
+import { Menu, Receipt } from 'lucide-react';
 import { cheminsPouce, navItems, type NavItem } from '@/config/navigation';
 import { cheminAutorise } from '@/config/permissions';
 import type { UserRole } from '@/types';
 import { cn } from '@/lib/utils';
+import { CHEQUES_URL } from '@/features/cheques/acces-cheques';
 
 /**
  * Barre d'onglets du bas, sur téléphone.
@@ -20,11 +21,12 @@ import { cn } from '@/lib/utils';
  * faudrait compenser par une marge basse dans chacune des pages.
  */
 export function BarreOnglets({
-  role, onOuvrirMenu, dansZoneTest,
+  role, onOuvrirMenu, dansZoneTest, accesCheques = false,
 }: {
   role: UserRole | null;
   /** Les modules en cours d'essai n'apparaissent que dans l'espace fictif. */
   dansZoneTest?: boolean;
+  accesCheques?: boolean;
   onOuvrirMenu: () => void;
 }) {
   const location = useLocation();
@@ -82,6 +84,13 @@ export function BarreOnglets({
           </button>
         );
       })}
+
+      {role === 'technician' && accesCheques && !dansZoneTest && (
+        <a href={CHEQUES_URL} className="flex min-h-[3.25rem] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 pb-1 pt-1.5" aria-label="Chèques reçus">
+          <span className="flex h-7 w-12 items-center justify-center rounded-full text-muted-foreground"><Receipt className="h-5 w-5" strokeWidth={1.75} /></span>
+          <span className="max-w-full truncate text-[10px] font-medium leading-none">Chèques</span>
+        </a>
+      )}
 
       <button
         type="button"
