@@ -19,11 +19,14 @@ test('SMS déclaré envoyé et appel lancé sont des événements distincts sans
   assert.match(service, /provider: 'demo' \| 'manual_sms' \| 'manual_call' = 'demo'/);
 });
 test('les entrées commerciales passent par la même journalisation', async () => {
-  for (const p of ['src/services/relances-service.ts','src/features/dossier/dossier-modal.tsx','src/features/dossier/documents-client-panel.tsx','src/features/client/client-modal.tsx','src/features/leads/leads-page.tsx','src/features/contacts/contacts-page.tsx','src/features/today/commercial-dashboard.tsx']) {
+  for (const p of ['src/services/relances-service.ts','src/features/dossier/dossier-modal.tsx','src/features/client/client-modal.tsx','src/features/leads/leads-page.tsx','src/features/contacts/contacts-page.tsx','src/features/today/commercial-dashboard.tsx']) {
     const f = await read(p);
     assert.match(f, /journaliserPreparationContact\(/);
     assert.doesNotMatch(f, /createCommunication\(|status: ['"](?:sent|answered)['"]/);
   }
+  const panel = await read('src/features/dossier/documents-client-panel.tsx');
+  assert.match(panel, /onoffDocuments\.open\(/);
+  assert.doesNotMatch(panel, /journaliserPreparationContact|createCommunication\(|status: 'sent'/);
   const dossier = await read('src/features/dossier/dossier-modal.tsx');
   assert.match(dossier, /journaliser\('sms_outbound', 'SMS depuis la fiche'\)/);
   assert.match(dossier, /journaliser\('call_outbound', 'Appel depuis la fiche'\)/);

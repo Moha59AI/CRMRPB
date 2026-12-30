@@ -14,6 +14,25 @@ function utc(value) {
   return parsed.toISOString();
 }
 
+// A receipt requires one standalone, canonical portal URL. Redaction below
+// is deliberately broader, including malformed links and quoted replies.
+export function documentRecipient(raw) {
+  const digits = number(raw.externalNumber ?? raw.externalPhoneNumber);
+  if (/^33[67]\d{8}$/.test(digits)) return '0' + digits.slice(2);
+  return /^(?!33)[1-9]\d{6,14}$/.test(digits) ? '+' + digits : null;
+}
+
+export function sentDocumentToken(raw) {
+  if (raw?.eventName !== 'SMS' || raw.smsDirection !== 'SENT' || typeof raw.body !== 'string')
+    return null;
+  const link = /(?:^|\s)https:\/\/crm\.relaisparebrise\.fr\/d\/([a-f0-9]{64}|[A-Za-z0-9_-]{24})(?=[.,!]?(?:\s|$))/;
+  const match = link.exec(raw.body);
+  if (!match) return null;
+  const rest = raw.body.slice(0, match.index) + ' ' + raw.body.slice(match.index + match[0].length);
+  if (/\/\/|(?:https?|tel|sms|mailto):|www\.|[\p{L}\d-]\.[\p{L}]{2,}/iu.test(rest)) return null;
+  return match[1];
+}
+
 export function toEvent(raw, line, source = 'webhook') {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid event');
   const webhook = source === 'webhook';
@@ -38,12 +57,14 @@ export function toEvent(raw, line, source = 'webhook') {
     const sent = webhook ? { SENT: true, RECEIVED: false }[raw.smsDirection] : raw.smsSent;
     if (typeof sent !== 'boolean' || typeof raw.body !== 'string') throw new Error('Invalid SMS');
     const body = raw.body.replace(/\0/g, '');
+    const document = /crm\.relaisparebrise\.fr\/d\//i.test(body);
     // Logs can be read by advisors. Keep authentication codes out of CRM history.
     const sensitive = !sent && /(?:\b(?:otp|2fa|one.time|verification code|security code|login code)\b|code (?:de |d['’])?(?:confirmation|sécurité|connexion|vérification|authentification|validation)|\bcode\b.{0,12}\d{4,8}\b)/i.test(body);
     return {
       ...base, type: sent ? 'sms_outbound' : 'sms_inbound', direction: sent ? 'outbound' : 'inbound',
       status: sent ? 'sent' : 'received', duration_seconds: null,
-      content: sensitive ? '[Code confidentiel masqué]' : body, subject: 'Onoff · SMS · ' + display,
+      content: document ? '[Lien de dépôt de documents masqué]' : sensitive ? '[Code confidentiel masqué]' : body,
+      subject: 'Onoff · SMS · ' + display,
     };
   }
   const direction = String((webhook ? raw.callDirection : raw.direction) ?? (vm ? 'INBOUND' : '')).toLowerCase();

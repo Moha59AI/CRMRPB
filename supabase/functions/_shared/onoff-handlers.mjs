@@ -1,5 +1,5 @@
-import { timingSafeEqual } from 'node:crypto';
-import { publicApi, toEvent } from './onoff.mjs';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { documentRecipient, publicApi, sentDocumentToken, toEvent } from './onoff.mjs';
 import { contactApi } from './onoff-contacts.mjs';
 
 const origin = 'https://crm.relaisparebrise.fr';
@@ -39,12 +39,12 @@ export function handlers(url, serviceKey, fetcher = fetch) {
     p_installation: cfg.id, p_events: events, p_source: source,
   });
 
-  // Only service-provisioned team numbers may supply calls. The owner's
-  // SMS scope is never extended by adding a team line.
+  // Team numbers are calls-only for normal ingestion. A candidate document
+  // receipt goes through its own restricted RPC, never through onoff_ingest.
   const teamLines = cfg => (cfg.onoff_call_lines ?? []).filter(a => a.line !== cfg.line);
-  function eventForLine(raw, cfg) {
+  function eventForLine(raw, cfg, documentToken) {
     const primary = toEvent(raw, cfg.line);
-    if (primary || raw.eventName === 'SMS') return primary;
+    if (primary || (raw.eventName === 'SMS' && !documentToken)) return primary;
     for (const assignment of teamLines(cfg)) {
       const event = toEvent(raw, assignment.line);
       if (event && Date.parse(event.created_at) >= Date.parse(assignment.starts_at)) return event;
@@ -65,14 +65,27 @@ export function handlers(url, serviceKey, fetcher = fetch) {
           !timingSafeEqual(enc.encode(key), enc.encode(expected))) return reply(401);
       const [cfg] = await db('onoff_settings?select=id,line,onoff_call_lines(line,starts_at)&id=eq.' + id);
       if (!cfg) return reply(401);
-      let event;
+      let event, token, phone;
       try {
-        event = eventForLine(await readJson(req, 65536), cfg);
+        const raw = await readJson(req, 65536);
+        token = sentDocumentToken(raw);
+        if (token) phone = documentRecipient(raw);
+        event = eventForLine(raw, cfg, token);
       } catch {
         return reply(400);
       }
       // Acknowledge probes and other lines without adding fake history.
-      if (event) await ingest(cfg, [event], 'webhook');
+      if (!event) return reply(200);
+      if (token) {
+        if (!phone || event.external_id.includes(token)) return reply(200);
+        await db('rpc/onoff_document_receipt', {
+          p_installation: cfg.id, p_line: event.line, p_phone: phone,
+          p_external_id: event.external_id, p_sent_at: event.created_at,
+          p_token_hash: createHash('sha256').update(token, 'utf8').digest('hex'),
+        });
+      } else {
+        await ingest(cfg, [event], 'webhook');
+      }
       return reply(200);
     } catch {
       return reply(503); // Onoff can retry. Never log the payload or headers.

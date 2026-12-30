@@ -30,7 +30,7 @@ import {
   type CompteursRelances,
 } from '@/services/relances-service';
 import { archiverLeadsSelectionnes } from '@/services/leads-service';
-import { prepareClientDocumentRequest } from '@/services/client-documents-service';
+import { useOnoffDocuments } from '@/features/client-documents/onoff-document-dialog';
 import { fetchReglagesEntreprise } from '@/services/admin-service';
 import { preparerSmsNrp } from './preparer-sms-nrp';
 import { CommercialControlLauncher } from './commercial-control-dialog';
@@ -230,7 +230,8 @@ export function RelancesPage() {
       .catch((e: Error) => toast.error(e.message));
   };
 
-  const demanderDocuments = async (r: Relance) => {
+  const onoffDocuments = useOnoffDocuments();
+  const demanderDocuments = (r: Relance) => {
     if (!r.phone) {
       toast.error('Aucun téléphone sur cette fiche');
       return;
@@ -239,17 +240,7 @@ export function RelancesPage() {
       toast.error('Cette relance n’a pas de lead associé');
       return;
     }
-    try {
-      const request = await prepareClientDocumentRequest(r.leadId);
-      const prenom = r.titre.split(' ')[0];
-      const message = `Bonjour ${prenom}, il nous manque encore vos documents pour avancer sur votre dossier pare-brise. Déposez-les ici : ${request.url} — Relais Pare-Brise`;
-      window.location.href = `sms:${r.phone}?body=${encodeURIComponent(message)}`;
-      await journaliserAction(r, 'sms_outbound', message);
-      rafraichir();
-      queryClient.invalidateQueries({ queryKey: ['client-document-request', r.leadId] });
-    } catch (error) {
-      toast.error((error as Error).message);
-    }
+    onoffDocuments.open({ leadId: r.leadId, name: r.titre, phone: r.phone, kind: 'followup' });
   };
 
   // La liste transmise permet d'enchainer les dossiers sans revenir ici, et
@@ -508,6 +499,7 @@ export function RelancesPage() {
       </div>
 
 
+      {onoffDocuments.dialog}
       <DialogueResultatAppel
         ouvert={appelAQualifier !== null}
         onOuvertChange={(o) => !o && setAppelAQualifier(null)}

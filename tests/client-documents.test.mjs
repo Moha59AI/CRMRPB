@@ -37,15 +37,21 @@ test('les depots refusent les formats dangereux et les fichiers trop lourds', as
   assert.match(edge, /startsWith\(expectedPrefix\)/);
 });
 
-test('la fiche et les relances envoient le nouveau lien client', async () => {
+test('la fiche et les relances préparent le lien dans le parcours Onoff', async () => {
   const routes = await read('src/app/app-routes.tsx');
   const fiche = await read('src/features/dossier/dossier-modal.tsx');
   const relances = await read('src/features/relances/relances-page.tsx');
   const panel = await read('src/features/dossier/documents-client-panel.tsx');
   const service = await read('src/services/client-documents-service.ts');
   assert.match(routes, /path="\/documents"/);
-  assert.match(fiche, /prepareClientDocumentRequest/);
-  assert.match(relances, /prepareClientDocumentRequest/);
+  const dialog = await read('src/features/client-documents/onoff-document-dialog.tsx');
+  for (const screen of [fiche, relances, panel]) {
+    assert.match(screen, /onoffDocuments\.open\(/);
+    assert.match(screen, /onoffDocuments\.dialog/);
+  }
+  assert.match(dialog, /prepareClientDocumentRequest\(leadId\)/);
+  assert.match(dialog, /https:\/\/phone\.onoffbusiness\.com\//);
+  assert.doesNotMatch(dialog, /journaliserPreparationContact|window\.location|sms:|documents_requested/);
   assert.match(panel, /Collecte des documents/);
   assert.match(service, /https:\/\/crm\.relaisparebrise\.fr/);
   assert.match(service, /\/d\/\$\{encodeURIComponent\(token\)\}/);
@@ -208,8 +214,11 @@ test('la relance SMS renouvelle le lien sans perdre les documents deja recus', a
   assert.match(service, /renewClientDocumentRequestLink/);
   assert.match(service, /renew_client_document_request_link/);
   assert.match(panel, /Relancer par SMS/);
-  assert.match(panel, /documentReminderMessage/);
-  assert.match(panel, /journaliserPreparationContact/);
+  const dialog = await read('src/features/client-documents/onoff-document-dialog.tsx');
+  const sms = await read('src/features/client-documents/onoff-document-message.ts');
+  assert.match(sms, /documentReminderMessage/);
+  assert.match(dialog, /renewClientDocumentRequestLink\(latest.id\)/);
+  assert.doesNotMatch(panel, /journaliserPreparationContact|sms:/);
   assert.doesNotMatch(panel, /status: 'sent'/);
   assert.match(message, /il nous manque encore/);
   assert.match(message, /Relais Pare-Brise/);
@@ -224,7 +233,10 @@ test('une relance ne fait pas reculer un dossier dont les pieces sont deja compl
 
   assert.match(service, /hasCompletedRequest = requests\.some/);
   assert.match(service, /current && current\.status !== 'complete'/);
-  assert.match(fiche, /if \(!request\.hasCompletedRequest\)/);
+  const receipt = await read('supabase/migrations/20261230212000_onoff_document_receipt.sql');
+  assert.doesNotMatch(fiche, /majLead\.mutate\(\{ status: 'documents_requested'/);
+  assert.match(receipt, /not exists \([\s\S]*r\.status = 'complete'/);
+  assert.match(receipt, /l\.status in \('new','to_call','calling','nrp','interested'\)/);
 
   for (const source of [portal, website]) {
     assert.match(source, /const mutableLeadStatuses = complete/);

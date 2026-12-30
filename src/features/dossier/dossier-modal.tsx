@@ -28,7 +28,7 @@ import { fetchReglagesEntreprise } from '@/services/admin-service';
 import { journaliserPreparationContact } from '@/services/activity-service';
 import { enregistrerResultatAppel } from '@/services/relances-service';
 import { messageNrp } from '@/features/relances/message-nrp';
-import { prepareClientDocumentRequest } from '@/services/client-documents-service';
+import { useOnoffDocuments } from '@/features/client-documents/onoff-document-dialog';
 import { DossierContenu } from './dossier-contenu';
 import {
   ONGLETS, type OngletDossier, type EtatOuvertureDossier,
@@ -295,23 +295,14 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
     marquerNrp.mutate();
   };
 
-  const demanderDocuments = async () => {
+  const onoffDocuments = useOnoffDocuments();
+  const demanderDocuments = () => {
     if (!lead?.phone) return;
-    try {
-      const request = await prepareClientDocumentRequest(lead.id);
-      const prenom = lead.first_name?.trim() ?? '';
-      const message = `Bonjour${prenom ? ` ${prenom}` : ''}, pour avancer sur votre dossier pare-brise, déposez votre carte grise et votre attestation d’assurance ici : ${request.url} — Relais Pare-Brise`;
-      window.location.href = `sms:${lead.phone}?body=${encodeURIComponent(message)}`;
-      journaliser('sms_outbound', message);
-      // Une relance peut ouvrir une collecte complementaire. Si une demande
-      // precedente est deja complete, le dossier reste pret a planifier.
-      if (!request.hasCompletedRequest) {
-        majLead.mutate({ status: 'documents_requested' });
-      }
-      queryClient.invalidateQueries({ queryKey: ['client-document-request', lead.id] });
-    } catch (error) {
-      toast.error((error as Error).message);
+    if (brouillon.champsModifies.includes('phone')) {
+      toast.error('Enregistrez le nouveau numéro avant de demander les documents.');
+      return;
     }
+    onoffDocuments.open({ leadId: lead.id, name: leadName(lead), phone: lead.phone, kind: 'request' });
   };
 
   const reporterRelance = () => {
@@ -395,7 +386,7 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
           <PhoneMissed className="mr-1.5 h-3.5 w-3.5" />NRP
         </Button>
         <Button size="sm" variant="outline" className="rounded-full"
-          onClick={demanderDocuments} disabled={!lead.phone}>
+          title="Demander les documents via Onoff" onClick={demanderDocuments} disabled={!lead.phone}>
           <FileText className="mr-1.5 h-3.5 w-3.5" />Documents
         </Button>
         {lead.contact_id && (
@@ -486,6 +477,7 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
         onVoirDocuments={() => setOnglet('documents')}
       />
 
+      {onoffDocuments.dialog}
       <AlertDialog open={fermetureDemandee} onOpenChange={setFermetureDemandee}>
         <AlertDialogContent className="sm:rounded-2xl">
           <AlertDialogHeader>

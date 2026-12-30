@@ -8,21 +8,22 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { ClientDocumentActivityTimeline } from '@/features/client-documents/client-document-activity-timeline';
-import { documentReminderMessage } from '@/features/client-documents/document-reminder-message';
+import { useOnoffDocuments } from '@/features/client-documents/onoff-document-dialog';
 import { StaffDocumentPreview } from '@/features/client-documents/staff-document-preview';
 import { cn } from '@/lib/utils';
 import {
   clientDocumentFiles, createClientDocumentRequest, fetchClientDocumentRequests,
-  renewClientDocumentRequestLink,
 } from '@/services/client-documents-service';
-import { journaliserPreparationContact } from '@/services/activity-service';
 import type { Lead } from '@/types';
 import { ClaimDeclarationStaffPanel } from '@/features/claim-declarations/claim-declarations';
 import { StaffDocumentIndexer } from './staff-document-indexer';
 
 export function DocumentsClientPanel({ lead }: { lead: Lead }) {
   const queryClient = useQueryClient();
-  const [latestUrl, setLatestUrl] = useState<string | null>(null);
+  const onoffDocuments = useOnoffDocuments();
+  const [createdLink, setCreatedLink] = useState<{
+    request_id: string; url: string; expires_at: string; leadId: string;
+  } | null>(null);
 
   const requests = useQuery({
     queryKey: ['client-document-request', lead.id],
@@ -35,63 +36,28 @@ export function DocumentsClientPanel({ lead }: { lead: Lead }) {
   const create = useMutation({
     mutationFn: () => createClientDocumentRequest(lead.id),
     onSuccess: (created) => {
-      setLatestUrl(created.url);
+      setCreatedLink({ leadId: lead.id, request_id: created.request_id, url: created.url, expires_at: created.expires_at });
       queryClient.invalidateQueries({ queryKey: ['client-document-request', lead.id] });
       toast.success('Nouveau lien documentaire créé');
     },
     onError: (error: Error) => toast.error(error.message),
   });
 
-  const remind = useMutation({
-    mutationFn: async () => {
-      if (!current) throw new Error('Aucune demande documentaire à relancer.');
-      if (!lead.phone) throw new Error('Le numéro de téléphone du client est manquant.');
-
-      const renewed = await renewClientDocumentRequestLink(current.id);
-      const message = documentReminderMessage(lead, renewed.url, current.items);
-      let journalError: string | null = null;
-      try {
-        await journaliserPreparationContact({ leadId: lead.id, type: 'sms_outbound', contenu: message });
-      } catch (error) {
-        journalError = (error as Error).message;
-      }
-      return { ...renewed, message, journalError };
-    },
-    onSuccess: (renewed) => {
-      setLatestUrl(renewed.url);
-      queryClient.invalidateQueries({ queryKey: ['client-document-request', lead.id] });
-      queryClient.invalidateQueries({ queryKey: ['lead-communications', lead.id] });
-      queryClient.invalidateQueries({ queryKey: ['relances'] });
-      queryClient.invalidateQueries({ queryKey: ['relances-compteurs'] });
-      queryClient.invalidateQueries({ queryKey: ['communications'] });
-      if (renewed.journalError) {
-        toast.warning('Le SMS est prêt, mais la relance n’a pas pu être ajoutée à l’historique.');
-      } else {
-        toast.success('SMS déclaré envoyé. Vérifiez l’envoi dans votre messagerie.');
-      }
-      window.location.href = `sms:${lead.phone}?body=${encodeURIComponent(renewed.message)}`;
-    },
-    onError: (error: Error) => toast.error(error.message),
-  });
+  const activeLink = createdLink && createdLink.leadId === lead.id && current?.id === createdLink.request_id
+    && current.status === 'open' && Date.parse(current.expires_at) === Date.parse(createdLink.expires_at)
+    && Date.parse(current.expires_at) > Date.now() ? createdLink : null;
 
   const copy = async (url: string) => {
     await navigator.clipboard.writeText(url);
     toast.success('Lien copié');
   };
 
-  const composeSms = (url: string) => {
-    if (!lead.phone) return;
-    const firstName = lead.first_name?.trim();
-    const message = `Bonjour${firstName ? ` ${firstName}` : ''}, vous pouvez déposer vos documents pour votre dossier pare-brise ici : ${url} — Relais Pare-Brise`;
-    window.location.href = `sms:${lead.phone}?body=${encodeURIComponent(message)}`;
-    void journaliserPreparationContact({ leadId: lead.id, type: 'sms_outbound', contenu: message })
-      .then(() => {
-        queryClient.invalidateQueries({ queryKey: ['lead-communications', lead.id] });
-        queryClient.invalidateQueries({ queryKey: ['communications'] });
-        queryClient.invalidateQueries({ queryKey: ['relances'] });
-        queryClient.invalidateQueries({ queryKey: ['relances-compteurs'] });
-      })
-      .catch((error: Error) => toast.warning(error.message));
+  const composeSms = (kind: 'link' | 'reminder') => {
+    if (!lead.phone || !current || (kind === 'link' && !activeLink)) return;
+    onoffDocuments.open({
+      leadId: lead.id, name: [lead.first_name, lead.last_name].filter(Boolean).join(' ') || 'Client',
+      phone: lead.phone, kind, requestId: current.id, existingLink: activeLink ?? undefined,
+    });
   };
 
   if (requests.isLoading) {
@@ -126,10 +92,11 @@ export function DocumentsClientPanel({ lead }: { lead: Lead }) {
   const missingRequired = current?.items.filter(
     (item) => item.required && !['uploaded', 'validated'].includes(item.status),
   ) ?? [];
-  const canRemind = Boolean(current && current.status !== 'complete' && missingRequired.length > 0);
+  const canRemind = Boolean(current && ['open', 'expired'].includes(current.status) && missingRequired.length > 0);
 
   return (
     <div className="mx-auto max-w-3xl space-y-4">
+      {onoffDocuments.dialog}
       <ClaimDeclarationStaffPanel key={lead.id} leadId={lead.id} />
       <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -145,16 +112,16 @@ export function DocumentsClientPanel({ lead }: { lead: Lead }) {
           </Button>
         </div>
 
-        {latestUrl && (
+        {activeLink && (
           <div className="mt-4 rounded-xl border border-done/25 bg-done-soft p-3">
             <p className="text-xs font-medium text-done">Lien prêt à envoyer</p>
-            <p className="mt-1 truncate text-xs text-muted-foreground">{latestUrl}</p>
+            <p className="mt-1 truncate text-xs text-muted-foreground">{activeLink.url}</p>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" className="rounded-full" onClick={() => copy(latestUrl)}>
+              <Button size="sm" variant="outline" className="rounded-full" onClick={() => copy(activeLink.url)}>
                 <Copy className="mr-1.5 h-3.5 w-3.5" />Copier
               </Button>
-              <Button size="sm" className="rounded-full" disabled={!lead.phone} onClick={() => composeSms(latestUrl)}>
-                <MessageSquare className="mr-1.5 h-3.5 w-3.5" />Envoyer par SMS
+              <Button size="sm" className="rounded-full" disabled={!lead.phone || create.isPending} onClick={() => composeSms('link')}>
+                <MessageSquare className="mr-1.5 h-3.5 w-3.5" />SMS via Onoff
               </Button>
             </div>
           </div>
@@ -189,17 +156,17 @@ export function DocumentsClientPanel({ lead }: { lead: Lead }) {
               <div className="min-w-0">
                 <p className="text-sm font-medium">{missingRequired.length} pièce{missingRequired.length > 1 ? 's' : ''} obligatoire{missingRequired.length > 1 ? 's' : ''} encore attendue{missingRequired.length > 1 ? 's' : ''}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Le bouton renouvelle le lien sécurisé sans perdre les documents déjà reçus.
+                  La relance conserve les documents déjà reçus.
                 </p>
               </div>
               <Button
                 size="sm"
                 className="w-full shrink-0 rounded-full sm:w-auto"
-                disabled={!lead.phone || remind.isPending}
-                onClick={() => remind.mutate()}
+                disabled={!lead.phone || create.isPending}
+                onClick={() => composeSms('reminder')}
               >
-                {remind.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <MessageSquare className="mr-1.5 h-3.5 w-3.5" />}
-                Relancer par SMS
+                <MessageSquare className="mr-1.5 h-3.5 w-3.5" />
+                Relancer par SMS via Onoff
               </Button>
             </div>
           )}
