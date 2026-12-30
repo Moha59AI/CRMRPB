@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   verifier-construire-deployer:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
