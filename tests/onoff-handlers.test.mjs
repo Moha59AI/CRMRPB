@@ -11,31 +11,40 @@ const hook = db + '/functions/v1/onoff-webhook?integration=' + id;
 const text = { eventName: 'SMS', onoffUserNumber: line, id: 'test-log', date: '2026-12-10T08:13:00Z',
   externalNumber: '33639980002', body: 'Test', smsDirection: 'RECEIVED' };
 
-function setup(role='admin') {
+function setup(role='admin', staff=false) {
+  const reads = [];
   const writes = [];
   const fetcher = async (target, options) => {
     const url = new URL(target);
     const path = url.pathname;
     if (url.origin === 'https://public-apigateway.onoffapp.net') {
       assert.equal(options.method, 'GET');
+      reads.push(path);
+      if (staff && path.endsWith('/calls')) {
+        assert.equal(url.searchParams.get('numberIdRef'), staffNumber);
+        const row = {id:staffEvent.id, numberIdRef:staffNumber, memberIdRef:'member', direction:'outbound',
+          status:'ANSWER', duration:193, externalPhoneNumber:staffEvent.externalNumber, startedDate:staffEvent.callStarted};
+        return Response.json({callLogs:[row,{...row, id:'before', startedDate:new Date(Date.now()-7200000).toISOString()}]});
+      }
       return options.headers['X-API-KEY'] === 'valid-demo-key'
-        ? Response.json({ id: line, userIdRef: 'member' }) : Response.json({}, {status: 401});
+        ? Response.json({ id: staff ? staffNumber : line, userIdRef: 'member' }) : Response.json({}, {status: 401});
     }
     assert.equal(url.origin, db);
     if (path === '/auth/v1/user') {
       return options.headers.Authorization === 'Bearer session'
         ? Response.json({ id: owner }) : Response.json({}, { status: 401 });
     }
-    if (path === '/rest/v1/onoff_settings') return Response.json([{id, owner_id: owner, line, workspace_id: 'workspace'}]);
+    if (path === '/rest/v1/onoff_settings') return Response.json([{id, owner_id: owner, line, workspace_id: 'workspace',
+      onoff_call_lines:staff ? [{line:staffNumber,starts_at:new Date(Date.now()-3600000).toISOString()}] : []}]);
     if (path === '/rest/v1/profiles') return Response.json([{role}]);
     const body = JSON.parse(options.body);
-    if (path === '/rest/v1/rpc/vault_read_secret') return Response.json(body.secret_name === 'onoff_webhook_' + id ? key : null);
+    if (path === '/rest/v1/rpc/vault_read_secret') return Response.json(body.secret_name === 'onoff_webhook_' + id ? key : staff ? 'valid-demo-key' : null);
     writes.push({ path, body });
     return Response.json(1);
   };
   const app = handlers(db, 'service-placeholder', fetcher);
   return {
-    writes,
+    writes, reads,
     webhook: (event, token=key) => app.webhook(new Request(hook, {
       method:'POST', headers:{ 'X-API-KEY': token }, body: JSON.stringify(event),
     })),
@@ -94,4 +103,56 @@ test('an unverified API key never replaces the current key', async () => {
   assert.deepEqual(await save.json(),{apiReady:true});
   assert.equal(writes.length,1);
   assert.equal(writes[0].body.secret_name,'onoff_api_' + id);
+});
+
+const staffNumber = '33639980002';
+const staffEvent = {
+  eventName: 'CDR', id: 'test-call', callDirection: 'OUTBOUND', callStatus: 'ANSWERED',
+  callDuration: 193, callStarted: new Date(Date.now() - 600000).toISOString(),
+  onoffUserNumber: '+33 6 39 98 00 02', externalNumber: '33639980011',
+};
+
+test('a staff assignment only allows that line’s calls since assignment, never its SMS', async () => {
+  const {webhook, writes} = setup('admin', true);
+  for (const raw of [
+    {...text, onoffUserNumber:staffNumber},
+    {...staffEvent, callStarted:'2024-01-01T00:00:00Z'},
+    {...staffEvent, onoffUserNumber:'33639980003'},
+  ]) assert.equal((await webhook(raw)).status,200);
+  assert.equal(writes.length,0);
+  assert.equal((await webhook(staffEvent)).status,200);
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].body.p_events[0].line,staffNumber);
+  assert.equal(writes[0].body.p_events[0].duration_seconds,193);
+  assert.equal(writes[0].body.p_events[0].external_id,'call:test-call');
+  assert.equal((await webhook(text)).status,200);
+  assert.equal(writes[1].body.p_events[0].line,line);
+});
+
+test('team backfill uses only the authorized line and calls API, with replay-safe ids', async () => {
+  const {admin,writes,reads} = setup('admin', true);
+  const cmd = {action:'sync_calls',number:'0639980002'};
+  assert.equal((await setup('advisor', true).admin(cmd)).status,403);
+  assert.equal((await admin({...cmd,number:'0639980003'})).status,403);
+  assert.equal((await admin({...cmd,number:'0639980001'})).status,403);
+  assert.equal(reads.length,0);
+  const status=await (await admin({action:'status'})).json();
+  assert.equal(status.callLines[0].number,cmd.number);
+  assert.equal((await admin(cmd)).status,200);
+  assert.deepEqual(reads,['/api/v1/numbers/'+staffNumber,'/api/v1/calls']);
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].body.p_events.length,1);
+  assert.equal(writes[0].body.p_events[0].external_id,'call:test-call');
+  assert.equal(writes[0].body.p_events[0].line,staffNumber);
+  assert.equal(writes[0].body.p_source,'api');
+});
+
+test('older CRM clients can recover team calls while the original number is unassigned', async () => {
+  const {admin,writes,reads} = setup('admin', true);
+  assert.equal((await admin({action:'sync'})).status,200);
+  assert.deepEqual(reads,['/api/v1/numbers/'+staffNumber,'/api/v1/calls']);
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].body.p_events[0].line,staffNumber);
+  assert.equal((await setup('advisor', true).admin({action:'sync'})).status,403);
+  assert.equal((await setup().admin({action:'sync_primary'})).status,409);
 });

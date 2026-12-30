@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Phone, PhoneMissed, MessageSquare, StickyNote,
@@ -27,6 +28,9 @@ import type {
 import { createCommunication, createSmsTemplate, fetchCommunications, fetchSmsTemplates, journaliserPreparationContact } from '@/services/activity-service';
 import { fetchContacts } from '@/services/contacts-service';
 import { fetchLeads } from '@/services/leads-service';
+import { fetchProfiles } from '@/services/profiles-service';
+import { supabase } from '@/lib/supabase';
+import { isOnoffCall, onoffAgent, onoffStatus } from './onoff-detail';
 
 // ============ LABELS ============
 
@@ -51,10 +55,11 @@ const commStatusLabels: Record<string, string> = {
   cancelled: 'Annulé',
 };
 
-type FilterKey = 'all' | 'sms' | 'calls' | 'notes' | 'missed';
+type FilterKey = 'all' | 'onoff' | 'sms' | 'calls' | 'notes' | 'missed';
 
 const filterItems: { key: FilterKey; label: string }[] = [
   { key: 'all', label: 'Toutes' },
+  { key: 'onoff', label: 'Appels Onoff' },
   { key: 'sms', label: 'SMS' },
   { key: 'calls', label: 'Appels' },
   { key: 'notes', label: 'Notes' },
@@ -65,6 +70,8 @@ function matchesFilter(comm: Communication, filter: FilterKey): boolean {
   switch (filter) {
     case 'all':
       return !comm.type.startsWith('email');
+    case 'onoff':
+      return isOnoffCall(comm);
     case 'sms':
       return comm.type === 'sms_outbound' || comm.type === 'sms_inbound';
     case 'calls':
@@ -139,18 +146,43 @@ function formatFull(iso: string): string {
 
 // ============ MAIN PAGE ============
 
+// Filtrer avant la limite pour que les emails et les notes ne masquent pas les appels.
+async function fetchOnoffCalls(): Promise<Communication[]> {
+  const { data, error } = await supabase.from('communications').select('*')
+    .eq('provider', 'onoff')
+    .in('type', ['call_inbound', 'call_outbound', 'call_missed', 'voicemail'])
+    .order('created_at', { ascending: false }).limit(200);
+  if (error) throw new Error(error.message);
+  return (data as Communication[]) ?? [];
+}
+
 export function CommunicationsPage() {
-  const [filter, setFilter] = useState<FilterKey>('all');
+  const [params, setParams] = useSearchParams();
+  const filter = filterItems.find(item => item.key === params.get('filtre'))?.key ?? 'all';
+  const onoffOnly = filter === 'onoff';
+  const setFilter = (key: FilterKey) => {
+    const next = new URLSearchParams(params);
+    if (key === 'all') next.delete('filtre');
+    else next.set('filtre', key);
+    setParams(next, { replace: true });
+  };
   const [callOpen, setCallOpen] = useState(false);
   const [smsOpen, setSmsOpen] = useState(false);
   const [noteOpen, setNoteOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
 
   const { data: communications, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['communications', 'all'],
-    queryFn: () => fetchCommunications({}),
+    queryKey: ['communications', onoffOnly ? 'onoff' : 'all'],
+    queryFn: () => onoffOnly ? fetchOnoffCalls() : fetchCommunications({}),
+    refetchInterval: onoffOnly ? 15_000 : 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   });
 
+  const { data: profiles } = useQuery({
+    queryKey: ['profiles'], queryFn: fetchProfiles,
+    enabled: !!communications?.some(isOnoffCall),
+  });
   const { data: leads } = useQuery({ queryKey: ['leads-all'], queryFn: () => fetchLeads({}) });
   const { data: contacts } = useQuery({ queryKey: ['contacts-all'], queryFn: () => fetchContacts({}) });
   const { data: templates } = useQuery({ queryKey: ['sms-templates'], queryFn: fetchSmsTemplates });
@@ -187,6 +219,7 @@ export function CommunicationsPage() {
     const all = communications ?? [];
     return {
       all: all.filter((c) => matchesFilter(c, 'all')).length,
+      onoff: all.filter(isOnoffCall).length,
       sms: all.filter((c) => matchesFilter(c, 'sms')).length,
       calls: all.filter((c) => matchesFilter(c, 'calls')).length,
       notes: all.filter((c) => matchesFilter(c, 'notes')).length,
@@ -251,26 +284,26 @@ export function CommunicationsPage() {
                   }
                 >
                   <span>{item.label}</span>
-                  <span
-                    className={
-                      'rounded-full px-2 py-0.5 text-[10px] font-semibold ' +
-                      (active ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')
-                    }
-                  >
-                    {counts[item.key] ?? 0}
-                  </span>
+                  {onoffOnly === (item.key === 'onoff') && (
+                    <span
+                      className={
+                        'rounded-full px-2 py-0.5 text-[10px] font-semibold ' +
+                        (active ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')
+                      }
+                    >
+                      {counts[item.key] ?? 0}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </nav>
 
-          <div className="mx-3 mb-3 hidden rounded-lg border border-due/25 bg-due-soft/60 p-3 sm:block">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-due">
-              <AlertCircle className="h-3.5 w-3.5" />
-              SMS et appels en démonstration
-            </div>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-due">
-              Les SMS et appels sont seulement enregistrés. Les notes restent internes au CRM.
+          <div className="mx-3 mb-3 hidden rounded-lg border bg-muted/40 p-3 sm:block">
+            <p className="text-xs font-semibold">Journal des appels</p>
+            <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+              Le filtre Appels Onoff affiche les 200 derniers appels et messages vocaux importés.
+              Un appel lancé depuis le CRM reste une action distincte.
             </p>
           </div>
         </aside>
@@ -312,17 +345,24 @@ export function CommunicationsPage() {
               <p className="mt-1 max-w-sm text-sm text-muted-foreground">
                 {filter === 'all'
                   ? "Passez votre premier appel, envoyez un SMS ou ajoutez une note pour démarrer l'historique."
+                  : onoffOnly ? 'Aucun appel importé depuis Onoff. Vérifiez la connexion dans les paramètres d’intégration.'
                   : 'Changez de filtre ou créez une nouvelle communication avec les actions ci-dessus.'}
               </p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
-                <Button size="sm" className="rounded-full" onClick={() => setCallOpen(true)}>
-                  <Phone className="mr-2 h-4 w-4" />
-                  Appeler
-                </Button>
-                <Button size="sm" className="rounded-full" onClick={() => setSmsOpen(true)}>
-                  <MessageSquare className="mr-2 h-4 w-4" />
-                  Préparer un SMS
-                </Button>
+                {onoffOnly ? (
+                  <Button size="sm" variant="outline" onClick={() => refetch()}>Actualiser</Button>
+                ) : (
+                  <>
+                    <Button size="sm" className="rounded-full" onClick={() => setCallOpen(true)}>
+                      <Phone className="mr-2 h-4 w-4" />
+                      Appeler
+                    </Button>
+                    <Button size="sm" className="rounded-full" onClick={() => setSmsOpen(true)}>
+                      <MessageSquare className="mr-2 h-4 w-4" />
+                      Préparer un SMS
+                    </Button>
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -334,6 +374,7 @@ export function CommunicationsPage() {
                   key={comm.id}
                   comm={comm}
                   name={resolveName(comm)}
+                  agent={onoffAgent(comm, profiles)}
                 />
               ))}
             </div>
@@ -363,8 +404,9 @@ export function CommunicationsPage() {
 
 // ============ COMMUNICATION ROW ============
 
-function CommunicationRow({ comm, name }: { comm: Communication; name: string | null }) {
+function CommunicationRow({ comm, name, agent }: { comm: Communication; name: string | null; agent: string | null }) {
   const { Icon, className: iconClass } = typeIcon(comm.type);
+  const onoff = isOnoffCall(comm);
   const isOutbound = comm.direction === 'outbound';
   const nonVerifie = comm.provider === 'demo' && comm.type !== 'note';
   const smsDeclare = comm.provider === 'manual_sms' && comm.type === 'sms_outbound';
@@ -397,13 +439,15 @@ function CommunicationRow({ comm, name }: { comm: Communication; name: string | 
           </div>
 
           {comm.subject && (
-            <p className="mt-1 truncate text-sm font-medium text-foreground">{comm.subject}</p>
+            <p className={onoff ? 'mt-1 break-words text-sm font-medium' : 'mt-1 truncate text-sm font-medium text-foreground'}>{comm.subject}</p>
           )}
           {comm.content && (
             <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{comm.content}</p>
           )}
           <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-            <span title={formatFull(comm.created_at)}>{formatRelative(comm.created_at)}</span>
+            <span title={formatFull(comm.created_at)}>{onoff ? formatFull(comm.created_at) : formatRelative(comm.created_at)}</span>
+            {agent && <span>{agent}</span>}
+            {onoff && !comm.lead_id && !comm.contact_id && <span>Sans fiche associée</span>}
             {comm.duration_seconds != null && comm.duration_seconds > 0 && (
               <span className="inline-flex items-center gap-1">
                 <Clock className="h-3 w-3" />
@@ -419,7 +463,7 @@ function CommunicationRow({ comm, name }: { comm: Communication; name: string | 
         {/* Status */}
         <div className="shrink-0">
           <Badge variant="outline" className={`rounded-full text-[10px] font-medium ${statusBadgeClass(nonVerifie ? 'pending' : comm.status)}`}>
-            {appelLance ? 'Lancé' : smsDeclare ? 'Envoyé (déclaré)' : nonVerifie ? 'Non vérifié' : commStatusLabels[comm.status] ?? comm.status}
+            {appelLance ? 'Lancé' : smsDeclare ? 'Envoyé (déclaré)' : nonVerifie ? 'Non vérifié' : onoff ? onoffStatus(comm) : commStatusLabels[comm.status] ?? comm.status}
           </Badge>
         </div>
       </div>

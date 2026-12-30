@@ -15,6 +15,7 @@ import {
   formatDateTime, profileName, LIBELLE_VITRAGE, sourceLabels,
 } from '@/features/leads/lead-shared';
 import { fetchCommunications, fetchNotes, createNote } from '@/services/activity-service';
+import { communicationDetail } from '@/features/communications/onoff-detail';
 import { fetchTasks } from '@/services/planning-service';
 import { fetchInterventionsDuContact, analyserDoublon } from '@/services/leads-service';
 import { fetchOnifyGlassCaseByLeadId } from '@/services/cases-service';
@@ -89,6 +90,10 @@ export function DossierContenu({
   const { data: communications, isLoading: chargeComms } = useQuery({
     queryKey: ['lead-communications', lead.id],
     queryFn: () => fetchCommunications({ leadId: lead.id }),
+    enabled: onglet === 'apercu' || onglet === 'historique',
+    refetchInterval: 20_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   });
   const { data: notes, isLoading: chargeNotes, isError: erreurNotes, refetch: relireNotes } = useQuery({
     queryKey: ['lead-notes', lead.id],
@@ -145,7 +150,7 @@ export function DossierContenu({
           : c.provider === 'demo' && c.type !== 'note'
           ? (c.type === 'sms_outbound' ? 'SMS enregistré (non vérifié)' : (LIBELLE_COMM[c.type] ?? c.type) + ' (non vérifié)')
           : LIBELLE_COMM[c.type] ?? c.type,
-        detail: c.content,
+        detail: communicationDetail(c, profiles),
       });
     }
     for (const n of notes ?? []) {
@@ -163,7 +168,7 @@ export function DossierContenu({
     }
 
     return evenements.sort((a, b) => b.date.localeCompare(a.date));
-  }, [communications, notes, taches]);
+  }, [communications, notes, taches, profiles]);
 
   if (onglet === 'historique') {
     return (

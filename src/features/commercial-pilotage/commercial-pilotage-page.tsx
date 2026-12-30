@@ -51,6 +51,12 @@ function sourceText(source: string, acquisition: string | null) {
 function glassText(value: string | null) {
   return value && Object.prototype.hasOwnProperty.call(LIBELLE_VITRAGE, value) ? LIBELLE_VITRAGE[value as keyof typeof LIBELLE_VITRAGE] : value || 'Vitrage à qualifier';
 }
+function talkDuration(seconds: number | null | undefined) {
+  if (seconds == null) return '—';
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  return [hours && `${hours} h`, (hours || minutes) && `${minutes} min`, `${seconds % 60} s`].filter(Boolean).join(' ');
+}
 function formattedDate(value: string | null) {
   if (!value) return null;
   const date = new Date(value);
@@ -148,7 +154,7 @@ function CommercialPilotageContent({ workspaceId, profileId }: { workspaceId: st
   const [limit, setLimit] = useState(8);
   const statsKey = [...PILOTAGE_QUERY_KEY, workspaceId, profileId, 'stats', period] as const;
   const controlKey = [...CONTROL_QUERY_KEY, workspaceId, profileId] as const;
-  const stats = useQuery({ queryKey: statsKey, queryFn: () => fetchPilotageStats(workspaceId, period), staleTime: 15_000, refetchInterval: 60_000, retry: 1 });
+  const stats = useQuery({ queryKey: statsKey, queryFn: () => fetchPilotageStats(workspaceId, period), staleTime: 15_000, refetchInterval: period === 'today' ? 30_000 : 60_000, retry: 1 });
   const control = useQuery({ queryKey: controlKey, queryFn: () => fetchCommercialControl(workspaceId), staleTime: 15_000, refetchInterval: 60_000, retry: 1 });
   const report = useMemo(() => control.data && !control.isError ? buildCommercialControl(control.data.leads, control.data.tasks, control.data.appointments, control.data.owners, new Date(control.dataUpdatedAt)) : null, [control.data, control.dataUpdatedAt, control.isError]);
   const visible = useMemo(() => report?.rows.filter(row => matchesControlFilter(row, filter)) ?? [], [report, filter]);
@@ -266,7 +272,7 @@ function CommercialPilotageContent({ workspaceId, profileId }: { workspaceId: st
     <section aria-label="Indicateurs commerciaux" className="grid min-w-0 grid-cols-2 gap-2.5 xl:grid-cols-4 xl:gap-3.5">
       <KpiCard label="Appels lancés" icon={<Phone className="size-4" aria-hidden />} tone="blue" value={measured?.launched}
         loading={loadingStats} error={stats.isError}
-        note="Clic sur Appeler · pas un décroché" />
+        note="Clics sur « Appeler » dans le CRM" />
       <KpiCard label="Résultats renseignés" icon={<CheckCircle2 className="size-4" aria-hidden />} tone="green" value={measured?.results} secondary={measured?.launched}
         loading={loadingStats} error={stats.isError} ratio={ratio}
         note={ratio === undefined ? 'Résultats reliés aux appels lancés depuis Relances ou le pilotage' : <><strong className="font-semibold text-done">{Math.round(ratio)} %</strong> des lancements avec résultat relié</>} />
@@ -279,27 +285,40 @@ function CommercialPilotageContent({ workspaceId, profileId }: { workspaceId: st
     </section>
     {stats.isError && <QueryError title="Indicateurs d’activité indisponibles" retry={() => void stats.refetch()} />}
 
-    <section className={cn(panel, 'p-3.5 sm:p-4')} aria-label="Appels entrants opérateur">
-      <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-center lg:gap-5">
-        <div className="flex shrink-0 items-start gap-2.5">
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground"><Phone className="size-4" aria-hidden /></span>
-          <div className="min-w-0"><h2 className="text-sm font-semibold">Appels entrants opérateur</h2><p className="text-[11px] text-muted-foreground">{periods[period]} · journal téléphonique distinct</p></div>
-        </div>
-        {loadingStats ? <Skeleton className="h-12 flex-1 lg:h-8" /> : measured?.inbound ? <>
-          <div className="grid flex-1 grid-cols-3 gap-3 border-t border-border pt-3 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-            {([
-              ['Reçus', measured.inbound.received, 'text-foreground'],
-              ['Décrochés', measured.inbound.answered, 'text-done'],
-              ['Manqués', measured.inbound.missed, 'text-urgent'],
-            ] as const).map(([label, count, color]) => <div key={label} className="flex min-w-0 flex-col items-center gap-1 border-r border-border last:border-0 sm:flex-row sm:justify-center sm:gap-2">
-              <strong className={cn('text-xl font-bold tabular-nums', color)}>{numbers.format(count)}</strong><span className="text-[11px] text-muted-foreground sm:text-xs">{label}</span>
-            </div>)}
+    <section className={cn(panel, 'p-3.5 sm:p-4')} aria-label="Appels Onoff">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+          <Phone className="size-4 text-primary" aria-hidden /> Appels Onoff
+          <span className="text-xs font-normal text-muted-foreground">{periods[period]} · Toute l’équipe</span>
+        </h2>
+        <Button asChild variant="link" size="sm" className="h-auto gap-1 px-0 py-1 text-xs font-semibold">
+          <Link to="/communications?filtre=onoff">Voir le journal <ArrowRight className="size-3.5" aria-hidden /></Link>
+        </Button>
+      </header>
+      {loadingStats ? <Skeleton className="mt-3 h-12" /> : measured?.inbound && measured.outbound ? (
+        <dl className="mt-3 grid grid-cols-2 gap-3 border-t border-border pt-3 sm:grid-cols-3">
+          <div className="min-w-0 border-r border-border pr-3">
+            <dt className="text-xs text-muted-foreground">Sortants</dt>
+            <dd className="mt-1 text-xl font-bold tabular-nums">{numbers.format(measured.outbound.placed)}</dd>
+            <dd className="text-xs text-done">{numbers.format(measured.outbound.answered)} décroché{measured.outbound.answered > 1 ? 's' : ''}</dd>
           </div>
-          <p className="text-center text-[11px] text-muted-foreground lg:text-right">{measured.inbound.received > 0 ? `Taux de décroché : ${Math.round(measured.inbound.answered / measured.inbound.received * 100)} %` : 'Aucun appel reçu sur la période couverte'}</p>
-        </> : <div className="flex min-w-0 flex-1 items-start gap-2 rounded-lg bg-muted/60 p-2.5 text-xs text-muted-foreground">
-          <Info className="mt-0.5 size-4 shrink-0" aria-hidden /><p><span className="font-semibold text-foreground">Non disponible.</span> Sans journal opérateur vérifiable, aucun volume ou taux de décroché n’est calculé.</p>
-        </div>}
-      </div>
+          <div className="min-w-0 sm:border-r sm:border-border sm:pr-3">
+            <dt className="text-xs text-muted-foreground">Entrants</dt>
+            <dd className="mt-1 text-xl font-bold tabular-nums">{numbers.format(measured.inbound.received)}</dd>
+            <dd className="flex flex-wrap gap-x-2 gap-y-1 text-xs">
+              <span className="text-done">{numbers.format(measured.inbound.answered)} décroché{measured.inbound.answered > 1 ? 's' : ''}{measured.inbound.received > 0 && ` (${Math.round(measured.inbound.answered / measured.inbound.received * 100)} %)`}</span>
+              <span className={measured.inbound.missed ? 'text-urgent' : 'text-muted-foreground'}>{numbers.format(measured.inbound.missed)} manqué{measured.inbound.missed > 1 ? 's' : ''}</span>
+            </dd>
+          </div>
+          <div className="col-span-2 min-w-0 border-t border-border pt-3 sm:col-span-1 sm:border-0 sm:pt-0">
+            <dt className="text-xs text-muted-foreground">Durée de communication</dt>
+            <dd className="mt-1 text-xl font-bold tabular-nums">{talkDuration(measured.talkSeconds)}</dd>
+            <dd className="text-xs text-muted-foreground">{measured.talkSeconds == null ? 'Durées incomplètes' : 'Appels décrochés dans les deux sens'}</dd>
+          </div>
+        </dl>
+      ) : <p className="mt-3 text-xs text-muted-foreground">
+        {stats.isError ? 'Journal Onoff indisponible.' : 'Aucun appel Onoff importé sur cette période.'}
+      </p>}
     </section>
 
     <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] xl:gap-5">
@@ -369,7 +388,8 @@ function CommercialPilotageContent({ workspaceId, profileId }: { workspaceId: st
     <details className="rounded-xl border border-border bg-card/60 px-3.5 py-3 text-xs text-muted-foreground">
       <summary className="flex cursor-pointer items-center gap-2 font-semibold text-foreground"><Info className="size-4 shrink-0 text-muted-foreground" aria-hidden /> Périmètre et fiabilité des indicateurs</summary>
       <div className="mt-2 space-y-1.5 leading-relaxed">
-        <p>Les trois compteurs d’activité suivent la période choisie en heure de Paris. Les appels lancés ne sont pas des décrochés, les SMS sont déclarés au clic et les résultats affichés ne comptent que les qualifications depuis Relances ou le pilotage reliées explicitement aux appels lancés. Les déclarations sans lien ne sont pas assimilées à un résultat de lancement.</p>
+        <p>La période suit l’heure de Paris. Le CRM compte les clics d’appel, les envois de SMS déclarés et les résultats explicitement reliés à un lancement depuis Relances ou le pilotage.</p>
+        <p>Le journal Onoff compte les appels importés sur les lignes de l’équipe, y compris ceux sans fiche client. Un appel lancé dans le CRM peut aussi apparaître chez Onoff. Les deux compteurs se lisent séparément.</p>
         <p>Les compteurs n’incluent que les nouvelles traces structurées, depuis l’activation du suivi. L’historique non vérifié n’est pas assimilé à zéro ni reclassé.</p>
         <p>La file commerciale est un instantané des fiches actives avant intervention, indépendant de la période. Une fiche est comptée une seule fois dans « À traiter » ; les catégories peuvent se chevaucher. Échéance = première date du lead ou d’une tâche commerciale ouverte. Les champs absents restent signalés.</p>
         {report && <p>Exclusions du contrôle : {report.duplicateCount} doublon(s) signalé(s) et {report.interventionCount} fiche(s) avec intervention déjà enregistrée. Dernière lecture : {formattedDate(new Date(control.dataUpdatedAt).toISOString())}.</p>}

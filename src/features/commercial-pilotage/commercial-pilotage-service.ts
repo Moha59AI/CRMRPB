@@ -8,13 +8,15 @@ const parisDay = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit',
 });
 const parisOffset = new Intl.DateTimeFormat('en', { timeZone: 'Europe/Paris', timeZoneName: 'shortOffset' });
-type Row = { id: string; lead_id: string | null; type: string; provider: string; status: string };
+type Row = { id: string; lead_id: string | null; type: string; provider: string; status: string; duration_seconds?: number | null };
 type ResultTrace = { entity_id: string | null; description: string | null; created_at: string };
 export type PilotageStats = {
   launched: number;
   results: number;
   sms: number;
   inbound: { received: number; answered: number; missed: number } | null;
+  outbound?: { placed: number; answered: number };
+  talkSeconds?: number | null;
 };
 
 function offsetAt(date: Date): number {
@@ -56,25 +58,45 @@ async function resultsForCalls(workspaceId: string, ids: readonly string[]): Pro
     .in('entity_id', group).order('id', { ascending: true }).range(from, to))))).flat();
 }
 
-/** One event per CRM launch; link results exclusively by communication ID. */
+/** Keep actual calls separate from CRM button clicks, even on the same lead. */
 export function aggregatePilotage(rows: readonly Row[], results: readonly ResultTrace[]): PilotageStats {
   const launch = new Set(rows.filter(r => r.type === 'call_outbound' && r.provider === 'manual_call' && r.status === 'pending').map(r => r.id));
   const sms = new Set(rows.filter(r => r.type === 'sms_outbound' && r.provider === 'manual_sms' && r.status === 'sent').map(r => r.id));
-  return {
+  const manual = {
     launched: launch.size,
     results: new Set(results.flatMap(r => r.entity_id && launch.has(r.entity_id) ? [r.entity_id] : [])).size,
     sms: sms.size,
-    // No reliable inbound operator feed connected to this module.
-    inbound: null,
   };
+  const seen = new Set<string>();
+  const inbound = { received: 0, answered: 0, missed: 0 };
+  const outbound = { placed: 0, answered: 0 };
+  let talkSeconds: number | null = 0;
+  for (const row of rows) {
+    if (row.provider !== 'onoff' || seen.has(row.id)) continue;
+    if (row.type === 'call_outbound') {
+      outbound.placed++;
+      if (row.status === 'answered') outbound.answered++;
+    } else if (row.type === 'call_missed' || row.type === 'call_inbound') {
+      inbound.received++;
+      if (row.type === 'call_missed' || row.status === 'missed') inbound.missed++;
+      else if (row.status === 'answered') inbound.answered++;
+    } else continue;
+    seen.add(row.id);
+    if (row.type !== 'call_missed' && row.status === 'answered' && talkSeconds !== null) {
+      talkSeconds = row.duration_seconds == null ? null : talkSeconds + row.duration_seconds;
+    }
+  }
+  if (!seen.size) return { ...manual, inbound: null };
+  return { ...manual, inbound, outbound, talkSeconds };
 }
 
 export async function fetchPilotageStats(workspaceId: string, period: PilotagePeriod): Promise<PilotageStats> {
   const now = new Date();
   const rows = await pages<Row>((from, to) => supabase.from('communications')
-    .select('id,lead_id,type,provider,status')
-    .eq('workspace_id', workspaceId).eq('direction', 'outbound')
-    .in('provider', ['manual_call', 'manual_sms']).gte('created_at', pilotagePeriodStart(period, now))
+    .select('id,lead_id,type,provider,status,duration_seconds')
+    .eq('workspace_id', workspaceId)
+    .or('and(direction.eq.outbound,provider.in.(manual_call,manual_sms)),and(provider.eq.onoff,type.in.(call_inbound,call_outbound,call_missed))')
+    .gte('created_at', pilotagePeriodStart(period, now))
     .lte('created_at', now.toISOString()).order('id', { ascending: true }).range(from, to));
   const results = await resultsForCalls(workspaceId, rows.filter(r => r.provider === 'manual_call' && r.type === 'call_outbound').map(r => r.id));
   return aggregatePilotage(rows, results);

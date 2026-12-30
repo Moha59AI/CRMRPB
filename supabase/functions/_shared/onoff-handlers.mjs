@@ -38,6 +38,19 @@ export function handlers(url, serviceKey, fetcher = fetch) {
     p_installation: cfg.id, p_events: events, p_source: source,
   });
 
+  // Only service-provisioned team numbers may supply calls. The owner's
+  // SMS scope is never extended by adding a team line.
+  const teamLines = cfg => (cfg.onoff_call_lines ?? []).filter(a => a.line !== cfg.line);
+  function eventForLine(raw, cfg) {
+    const primary = toEvent(raw, cfg.line);
+    if (primary || raw.eventName === 'SMS') return primary;
+    for (const assignment of teamLines(cfg)) {
+      const event = toEvent(raw, assignment.line);
+      if (event && Date.parse(event.created_at) >= Date.parse(assignment.starts_at)) return event;
+    }
+    return null;
+  }
+
   async function webhook(req) {
     const reply = (code) => Response.json({}, { status: code, headers: { 'Cache-Control': 'no-store' } });
     if (req.method !== 'POST') return reply(405);
@@ -49,11 +62,11 @@ export function handlers(url, serviceKey, fetcher = fetch) {
       const enc = new TextEncoder();
       if (!/^[0-9a-f]{64}$/.test(expected ?? '') ||
           !timingSafeEqual(enc.encode(key), enc.encode(expected))) return reply(401);
-      const [cfg] = await db('onoff_settings?select=id,line&id=eq.' + id);
+      const [cfg] = await db('onoff_settings?select=id,line,onoff_call_lines(line,starts_at)&id=eq.' + id);
       if (!cfg) return reply(401);
       let event;
       try {
-        event = toEvent(await readJson(req, 65536), cfg.line);
+        event = eventForLine(await readJson(req, 65536), cfg);
       } catch {
         return reply(400);
       }
@@ -84,7 +97,7 @@ export function handlers(url, serviceKey, fetcher = fetch) {
       if (!user.ok) return reply(401);
       const { id } = await user.json();
       if (!uuid.test(id ?? '')) return reply(403);
-      const [cfg] = await db('onoff_settings?select=*&owner_id=eq.' + id);
+      const [cfg] = await db('onoff_settings?select=*,onoff_call_lines(line,starts_at,last_call,last_sync)&owner_id=eq.' + id);
       if (!cfg) return reply(403);
       const [role] = await db('profiles?select=role&id=eq.' + id + '&workspace_id=eq.' + cfg.workspace_id);
       if (role?.role !== 'admin') return reply(403);
@@ -93,6 +106,9 @@ export function handlers(url, serviceKey, fetcher = fetch) {
         const [hook, api] = await Promise.all([secret('webhook', cfg), secret('api', cfg)]);
         return reply(200, {
           line: '0' + cfg.line.slice(2),
+          callLines: teamLines(cfg).map(a => ({
+            number: '0' + a.line.slice(2), lastCall: a.last_call, lastSync: a.last_sync,
+          })),
           webhookUrl: url + '/functions/v1/onoff-webhook?integration=' + cfg.id,
           webhookReady: !!hook, apiReady: !!api,
           lastSms: cfg.last_sms, lastCall: cfg.last_call, lastSync: cfg.last_sync,
@@ -105,14 +121,29 @@ export function handlers(url, serviceKey, fetcher = fetch) {
       if (body?.action === 'save_api' && typeof body.apiKey === 'string') {
         const key = body.apiKey.trim();
         try {
-          await publicApi(key, fetcher).verify(cfg.line);
+          await publicApi(key, fetcher).verify(teamLines(cfg)[0]?.line ?? cfg.line);
         } catch {
           return reply(422);
         }
         await db('rpc/vault_update_secret', { secret_name: secretName('api', cfg), new_secret: key });
         return reply(200, { apiReady: true });
       }
-      if (body?.action === 'sync') {
+      // A cached single-button client must still work during a number transfer.
+      // With a single added team line, its default import is calls only.
+      // New clients ask explicitly for either the owner or a precise team line.
+      const legacyTeam = body?.action === 'sync' && teamLines(cfg).length === 1;
+      if (body?.action === 'sync_calls' || legacyTeam) {
+        const assignment = legacyTeam ? teamLines(cfg)[0]
+          : teamLines(cfg).find(a => '0' + a.line.slice(2) === body.number);
+        if (!assignment) return reply(403);
+        const key = await secret('api', cfg);
+        if (!key) return reply(409);
+        const logs = await publicApi(key, fetcher).history(assignment.line, Date.now(), { callsOnly: true });
+        const events = logs.filter(e => Date.parse(e.created_at) >= Date.parse(assignment.starts_at));
+        const imported = await ingest(cfg, events, 'api');
+        return reply(200, { imported, total: events.length });
+      }
+      if (body?.action === 'sync' || body?.action === 'sync_primary') {
         const key = await secret('api', cfg);
         if (!key) return reply(409);
         const events = await publicApi(key, fetcher).history(cfg.line);

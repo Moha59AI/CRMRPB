@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase';
 
 interface Status {
   line: string | null;
+  callLines?: { number: string; lastCall: string | null; lastSync: string | null }[];
   webhookUrl: string;
   webhookReady: boolean;
   apiReady: boolean;
@@ -19,7 +20,8 @@ interface Status {
 }
 
 type Command =
-  | { action: 'status' | 'reveal' | 'sync' }
+  | { action: 'status' | 'reveal' | 'sync_primary' }
+  | { action: 'sync_calls'; number: string }
   | { action: 'save_api'; apiKey: string };
 
 async function invoke(body: Command) {
@@ -33,9 +35,9 @@ async function invoke(body: Command) {
 }
 
 async function readStatus(): Promise<Status> {
-  const { line, webhookUrl, webhookReady, apiReady, lastSms, lastCall, lastSync } =
+  const { line, callLines, webhookUrl, webhookReady, apiReady, lastSms, lastCall, lastSync } =
     await invoke({ action: 'status' });
-  return { line, webhookUrl, webhookReady, apiReady, lastSms, lastCall, lastSync };
+  return { line, callLines, webhookUrl, webhookReady, apiReady, lastSms, lastCall, lastSync };
 }
 
 // La clé ne passe jamais dans le DOM, le cache de requêtes ou l’état React.
@@ -82,7 +84,7 @@ export function OnoffSettings() {
               <Badge variant="secondary" className="rounded-full text-[10px]">Configurer</Badge>
             </span>
             <span className="mt-1 block text-xs text-muted-foreground">
-              Retrouver les appels et les SMS de la ligne professionnelle dans le CRM.
+              Retrouver les appels de l’équipe et les SMS de la ligne principale.
             </span>
           </span>
         </button>
@@ -124,7 +126,7 @@ function OnoffPanel() {
       }
       if (command.action !== 'status') {
         const result = await invoke(command);
-        if (command.action === 'sync') {
+        if (command.action === 'sync_primary' || command.action === 'sync_calls') {
           toast.success(typeof result.imported === 'number'
             ? `Synchronisation terminée · ${result.imported} échanges importés`
             : 'Synchronisation terminée.');
@@ -135,7 +137,8 @@ function OnoffPanel() {
     } catch {
       setProblem({
         save_api: 'La clé API n’a pas pu être enregistrée. Vérifiez la clé et votre offre Max.',
-        sync: 'Synchronisation interrompue. Vérifiez la connexion API puis réessayez.',
+        sync_calls: 'Import des appels interrompu. Vérifiez la ligne attribuée dans Onoff et la clé API.',
+        sync_primary: 'Synchronisation interrompue. Vérifiez la connexion API puis réessayez.',
         reveal: 'Copie impossible. Autorisez le presse-papiers pour ce site puis réessayez.',
         status: 'Lecture impossible.',
       }[command.action]);
@@ -168,7 +171,7 @@ function OnoffPanel() {
         <fieldset disabled={busy} className="min-w-0 space-y-4">
           <dl className="grid gap-3 rounded-lg bg-muted/50 p-3 sm:grid-cols-2">
             <div>
-              <dt className="text-xs text-muted-foreground">Ligne professionnelle du titulaire</dt>
+              <dt className="text-xs text-muted-foreground">Ligne principale configurée</dt>
               <dd className="font-medium">{status.line || 'Aucune ligne configurée sur le serveur'}</dd>
             </div>
             <div>
@@ -176,6 +179,20 @@ function OnoffPanel() {
               <dd className="font-medium">{status.apiReady ? 'Clé vérifiée' : 'Aucune clé vérifiée'}</dd>
             </div>
           </dl>
+          {status.callLines?.map(l => (
+            <section key={l.number} className="space-y-2 rounded-lg border p-3">
+              <h3 className="font-semibold">Appels de l’équipe · {l.number}</h3>
+              <p className="text-xs text-muted-foreground">Appels entrants et sortants uniquement. Les SMS de cette ligne restent dans Onoff.</p>
+              <dl className="grid gap-2 text-xs sm:grid-cols-2">
+                <div><dt className="text-muted-foreground">Dernier appel reçu par webhook</dt><dd>{lastSeen(l.lastCall)}</dd></div>
+                <div><dt className="text-muted-foreground">Dernier relevé avec appels</dt><dd>{lastSeen(l.lastSync)}</dd></div>
+              </dl>
+              <Button type="button" className="w-full" variant="outline" disabled={!status.apiReady}
+                onClick={() => run({ action: 'sync_calls', number: l.number })}>
+                Synchroniser les appels des dernières 24 h
+              </Button>
+            </section>
+          ))}
           {status.line && (
             <>
               <section className="space-y-2 border-t pt-3">
@@ -232,8 +249,8 @@ function OnoffPanel() {
                     </div>
                   ))}
                 </dl>
-                <Button type="button" disabled={!status.apiReady} className="w-full" onClick={() => run({ action: 'sync' })}>
-                  Synchroniser les dernières 24 h
+                <Button type="button" disabled={!status.apiReady} className="w-full" onClick={() => run({ action: 'sync_primary' })}>
+                  Ligne principale · Synchroniser les dernières 24 h
                 </Button>
               </section>
             </>

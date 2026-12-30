@@ -34,6 +34,8 @@ import {
 } from '@/services/contacts-service';
 import { fetchAffairesByContactId } from '@/services/affaires-service';
 import { createNote, journaliserPreparationContact } from '@/services/activity-service';
+import { fetchProfiles } from '@/services/profiles-service';
+import { communicationDetail, isOnoffCall } from '@/features/communications/onoff-detail';
 import { etatApresRetour, etatVersFiche } from '@/features/dossier/dossier-constants';
 import { ClientDocumentHistory } from '@/features/client-documents/client-document-history';
 import { FacturationClient } from '@/features/billing/facturation-client';
@@ -111,6 +113,9 @@ export function ClientModal({ pleinePage }: { pleinePage?: boolean }) {
     queryKey: ['client-suivi', contactId, idsInterventions],
     queryFn: () => fetchSuiviClient(contactId as string, idsInterventions),
     enabled: !!contactId && interventions !== undefined && onglet === 'suivi',
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
   });
 
   const queryClient = useQueryClient();
@@ -707,6 +712,10 @@ function SuiviRelationClient({
   ajoutEnCours: boolean;
   onOuvrir: (leadId: string) => void;
 }) {
+  const { data: profiles } = useQuery({
+    queryKey: ['profiles'], queryFn: fetchProfiles,
+    enabled: communications.some(isOnoffCall),
+  });
   const evenements: EvenementClient[] = [
     ...communications.map((c) => ({
       id: `communication-${c.id}`,
@@ -719,7 +728,7 @@ function SuiviRelationClient({
           : c.provider === 'demo' && c.type !== 'note'
           ? (c.type === 'sms_outbound' ? 'SMS enregistré (non vérifié)' : (LIBELLE_COMMUNICATION[c.type] ?? 'Échange') + ' (non vérifié)')
           : LIBELLE_COMMUNICATION[c.type] ?? 'Échange',
-      detail: c.content,
+      detail: communicationDetail(c, profiles),
       leadId: c.lead_id,
     })),
     ...notes.map((n) => ({

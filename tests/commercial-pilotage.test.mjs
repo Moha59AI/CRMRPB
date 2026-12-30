@@ -18,6 +18,30 @@ test('les compteurs dédupliquent les lancements et les résultats liés, jamais
   assert.deepEqual(aggregatePilotage(rows,[{entity_id:'a'},{entity_id:'a'},{entity_id:'x'},{entity_id:'d'}]),
     {launched:2,results:1,sms:1,inbound:null});
 });
+test('Onoff compte les appels distincts, même sans fiche, indépendamment des clics et des SMS',()=>{
+  const rows = [
+    row('a','call_outbound','manual_call','pending'),
+    {...row('b','call_outbound','onoff','answered'),duration_seconds:76},
+    {...row('b','call_outbound','onoff','answered'),duration_seconds:76},
+    row('c','call_outbound','onoff','cancelled'),
+    {...row('d','call_inbound','onoff','answered'),lead_id:null,duration_seconds:4},
+    row('e','call_missed','onoff','missed'),
+    row('f','sms_outbound','onoff','sent'),
+    row('g','call_outbound','demo','answered'),
+    row('h','voicemail','onoff','received'),
+  ];
+  assert.deepEqual(aggregatePilotage(rows,[{entity_id:'a'},{entity_id:'b'}]), {
+    launched:1, results:1, sms:0, inbound:{received:2,answered:1,missed:1},
+    outbound:{placed:2,answered:1}, talkSeconds:80,
+  });
+});
+test('Onoff distingue une durée manquante, un appel sans réponse et une période sans appels',()=>{
+  assert.equal(aggregatePilotage([row('a','call_outbound','onoff','answered')],[]).talkSeconds,null);
+  const missed = aggregatePilotage([row('b','call_missed','onoff','missed')],[]);
+  assert.equal(missed.talkSeconds,0);
+  assert.deepEqual(missed.outbound,{placed:0,answered:0});
+  assert.equal(aggregatePilotage([row('c','sms_inbound','onoff','received')],[]).inbound,null);
+});
 test('période commerciale utilise minuit Paris, lundi début semaine, et heure d’été',()=>{
   const now=new Date('2026-12-27T23:30:00Z');
   assert.equal(pilotagePeriodStart('today',now),'2026-12-27T23:00:00.000Z');

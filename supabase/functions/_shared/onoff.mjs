@@ -87,7 +87,7 @@ export function publicApi(key, fetcher = fetch, pause = wait) {
       throw new Error('Line unavailable');
     return String(item.userIdRef);
   }
-  async function history(line, now = Date.now()) {
+  async function history(line, now = Date.now(), { callsOnly = false } = {}) {
     const memberIdRef = await verify(line);
     const day = 86400000;
     const isoDay = ms => new Date(ms).toISOString().slice(0,10);
@@ -96,7 +96,7 @@ export function publicApi(key, fetcher = fetch, pause = wait) {
       memberIdRef, numberIdRef: line, limit: '50',
     };
     const events = [];
-    for (const kind of ['calls', 'messages']) {
+    for (const kind of (callsOnly ? ['calls'] : ['calls', 'messages'])) {
       const field = kind === 'messages' ? 'messagesLogs' : 'callLogs';
       const seen = new Set();
       let offset = '';
