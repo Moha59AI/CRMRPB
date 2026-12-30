@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { publicApi, toEvent } from './onoff.mjs';
+import { contactApi } from './onoff-contacts.mjs';
 
 const origin = 'https://crm.relaisparebrise.fr';
 const cors = {
@@ -127,6 +128,13 @@ export function handlers(url, serviceKey, fetcher = fetch) {
         }
         await db('rpc/vault_update_secret', { secret_name: secretName('api', cfg), new_secret: key });
         return reply(200, { apiReady: true });
+      }
+      if (body?.action === 'contact_preview') {
+        const key = await secret('api', cfg);
+        if (!key) return reply(409);
+        const api=contactApi(key,fetcher);
+        if (body.emails !== undefined) return reply(200,{targets:await api.previewTargets(body.emails,cfg.line)});
+        return reply(200,await api.preview(cfg.line));
       }
       // A cached single-button client must still work during a number transfer.
       // With a single added team line, its default import is calls only.

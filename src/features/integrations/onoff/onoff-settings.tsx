@@ -19,17 +19,24 @@ interface Status {
   lastSync: string | null;
 }
 
+interface ContactPreview {
+  email?: string; memberIdRef?: string; memberName?: string; line?: string; contactsCount?: number; uniquePhones?: number; complete?: boolean;
+  state?: 'ready' | 'missing' | 'ambiguous' | 'unavailable' | 'incomplete';
+}
+
 type Command =
   | { action: 'status' | 'reveal' | 'sync_primary' }
   | { action: 'sync_calls'; number: string }
-  | { action: 'save_api'; apiKey: string };
+  | { action: 'save_api'; apiKey: string }
+  | { action: 'contact_preview'; emails?: string[] };
 
 async function invoke(body: Command) {
   const { data, error } = await supabase.functions.invoke<Status & {
     error?: string;
     webhookKey?: string;
     imported?: number;
-  }>('onoff-admin', { body });
+    targets?: ContactPreview[];
+  } & Partial<ContactPreview>>('onoff-admin', { body });
   if (error || !data || data.error) throw new Error('Onoff');
   return data;
 }
@@ -104,6 +111,9 @@ function OnoffPanel() {
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(true);
   const [problem, setProblem] = useState('');
+  const [preview, setPreview] = useState<ContactPreview[]>([]);
+  const [email1,setEmail1]=useState('');
+  const [email2,setEmail2]=useState('');
   const keyInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -124,6 +134,14 @@ function OnoffPanel() {
         toast.success('Clé du webhook copiée. Collez-la dans Onoff.');
         return;
       }
+      if (command.action === 'contact_preview') {
+        setPreview([]);
+        const result = await invoke(command);
+        if (Array.isArray(result.targets)) setPreview(result.targets);
+        else if(typeof result.contactsCount==='number' && result.memberIdRef) setPreview([{...result,state:result.complete?'ready':'incomplete'}]);
+        else throw new Error('Aperçu');
+        return;
+      }
       if (command.action !== 'status') {
         const result = await invoke(command);
         if (command.action === 'sync_primary' || command.action === 'sync_calls') {
@@ -139,12 +157,13 @@ function OnoffPanel() {
         save_api: 'La clé API n’a pas pu être enregistrée. Vérifiez la clé et votre offre Max.',
         sync_calls: 'Import des appels interrompu. Vérifiez la ligne attribuée dans Onoff et la clé API.',
         sync_primary: 'Synchronisation interrompue. Vérifiez la connexion API puis réessayez.',
+        contact_preview: 'Aperçu du carnet indisponible. Aucun contact n’a été créé.',
         reveal: 'Copie impossible. Autorisez le presse-papiers pour ce site puis réessayez.',
         status: 'Lecture impossible.',
       }[command.action]);
       return;
     } finally {
-      if (command.action !== 'reveal') {
+      if (command.action !== 'reveal' && command.action !== 'contact_preview') {
         try {
           setStatus(await readStatus());
         } catch {
@@ -252,6 +271,26 @@ function OnoffPanel() {
                 <Button type="button" disabled={!status.apiReady} className="w-full" onClick={() => run({ action: 'sync_primary' })}>
                   Ligne principale · Synchroniser les dernières 24 h
                 </Button>
+              </section>
+              <section className="space-y-2 border-t pt-3">
+                <h3 className="font-semibold">3. Carnet de contacts</h3>
+                <p className="text-xs text-muted-foreground">Vérifiez le membre qui possède la ligne professionnelle et son carnet. L’aperçu ne crée ni ne modifie aucun contact.</p>
+                <div className="space-y-2">
+                  <Input type="email" autoComplete="off" aria-label="Email professionnel du premier membre" placeholder="Email professionnel du premier membre" value={email1} onChange={(e)=>setEmail1(e.target.value)} />
+                  <Input type="email" autoComplete="off" aria-label="Email professionnel du second membre" placeholder="Email du second membre (facultatif)" value={email2} onChange={(e)=>setEmail2(e.target.value)} />
+                </div>
+                <Button type="button" variant="outline" disabled={!status.apiReady || (!email1.trim() && !!email2.trim())} className="w-full" onClick={() => run({ action: 'contact_preview',...(email1.trim()?{emails:[email1,email2].map(e=>e.trim()).filter(Boolean)}:{}) })}>
+                  Vérifier le carnet Onoff
+                </Button>
+                {preview.map((p,i)=><div key={p.email??p.memberIdRef??i} className="rounded-lg bg-muted/50 p-3 text-xs space-y-1 break-words">
+                  <p className="font-medium">Membre : {p.memberName || p.email || p.memberIdRef}</p>
+                  {p.state==='ready'||p.state==='incomplete' ? <>
+                    {p.line && <p>Ligne : +{p.line}</p>}
+                    <p>{p.contactsCount} contacts {p.complete ? '' : '(aperçu incomplet)'}</p>
+                    <p>{p.uniquePhones} numéros uniques</p>
+                  </> : <p>{p.state==='missing'?'Membre introuvable':p.state==='ambiguous'?'Membre ou ligne à confirmer':'Aucune ligne active vérifiée'}. Aucun import possible pour ce membre.</p>}
+                  {!p.complete && p.state==='incomplete' && <p className="text-muted-foreground">Le carnet complet n’a pas pu être vérifié. Ne pas lancer l’import sur cet aperçu.</p>}
+                </div>)}
               </section>
             </>
           )}

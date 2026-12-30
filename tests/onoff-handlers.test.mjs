@@ -156,3 +156,30 @@ test('older CRM clients can recover team calls while the original number is unas
   assert.equal((await setup('advisor', true).admin({action:'sync'})).status,403);
   assert.equal((await setup().admin({action:'sync_primary'})).status,409);
 });
+
+test('contact preview is owner-only and returns only verified target aggregates',async()=>{
+  const requests=[];
+  const fetcher=async(target,options)=>{
+    const u=new URL(target),path=u.pathname;
+    if(u.origin===db){
+      if(path==='/auth/v1/user')return Response.json({id:owner});
+      if(path==='/rest/v1/onoff_settings')return Response.json([{id,owner_id:owner,line,workspace_id:'workspace'}]);
+      if(path==='/rest/v1/profiles')return Response.json([{role:options.headers.Authorization==='Bearer service-placeholder'?'admin':'advisor'}]);
+      if(path==='/rest/v1/rpc/vault_read_secret')return Response.json('valid-demo-key');
+      throw Error('Unexpected database write');
+    }
+    assert.equal(options.method,'GET');requests.push(path);
+    if(path==='/api/v1/members')return Response.json({members:[{id:'owner-fixture',email:'owner@example.invalid'}]});
+    if(path==='/api/v1/numbers')return Response.json({numbers:[]});
+    throw Error('Unexpected external request');
+  };
+  const app=handlers(db,'service-placeholder',fetcher);
+  const response=await app.admin(new Request(db,{method:'POST',headers:{Authorization:'Bearer session'},body:JSON.stringify({action:'contact_preview',emails:['owner@example.invalid','advisor@example.invalid']})}));
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{targets:[
+    {email:'owner@example.invalid',memberIdRef:'owner-fixture',state:'unavailable'},
+    {email:'advisor@example.invalid',state:'missing'},
+  ]});
+  assert.deepEqual(requests,['/api/v1/members','/api/v1/numbers']);
+  assert.equal((await setup('advisor').admin({action:'contact_preview',emails:['owner@example.invalid']})).status,403);
+});
