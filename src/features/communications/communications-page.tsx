@@ -30,7 +30,7 @@ import { fetchContacts } from '@/services/contacts-service';
 import { fetchLeads } from '@/services/leads-service';
 import { fetchProfiles } from '@/services/profiles-service';
 import { supabase } from '@/lib/supabase';
-import { isOnoffCall, onoffAgent, onoffStatus } from './onoff-detail';
+import { displayedDuration, isOnoffCall, onoffAgent, onoffStatus } from './onoff-detail';
 
 // ============ LABELS ============
 
@@ -407,6 +407,7 @@ export function CommunicationsPage() {
 function CommunicationRow({ comm, name, agent }: { comm: Communication; name: string | null; agent: string | null }) {
   const { Icon, className: iconClass } = typeIcon(comm.type);
   const onoff = isOnoffCall(comm);
+  const duration = displayedDuration(comm);
   const isOutbound = comm.direction === 'outbound';
   const nonVerifie = comm.provider === 'demo' && comm.type !== 'note';
   const smsDeclare = comm.provider === 'manual_sms' && comm.type === 'sms_outbound';
@@ -448,10 +449,10 @@ function CommunicationRow({ comm, name, agent }: { comm: Communication; name: st
             <span title={formatFull(comm.created_at)}>{onoff ? formatFull(comm.created_at) : formatRelative(comm.created_at)}</span>
             {agent && <span>{agent}</span>}
             {onoff && !comm.lead_id && !comm.contact_id && <span>Sans fiche associée</span>}
-            {comm.duration_seconds != null && comm.duration_seconds > 0 && (
+            {duration != null && duration > 0 && (
               <span className="inline-flex items-center gap-1">
                 <Clock className="h-3 w-3" />
-                {formatDuration(comm.duration_seconds)}
+                {formatDuration(duration)}
               </span>
             )}
             {comm.provider && comm.provider !== 'demo' && !smsDeclare && !appelLance && (

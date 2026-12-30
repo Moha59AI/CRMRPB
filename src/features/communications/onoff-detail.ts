@@ -21,9 +21,17 @@ export function onoffStatus(c: Communication): string {
   }
 }
 
+// Onoff may report elapsed seconds even for an unanswered call.
+export function displayedDuration(c: Communication): number | null {
+  if (isOnoffCall(c) && c.type !== 'voicemail' && (c.type === 'call_missed' || c.status !== 'answered')) {
+    return null;
+  }
+  return c.duration_seconds;
+}
+
 export function communicationDetail(c: Communication, profiles?: readonly Profile[]): string | null {
   if (!isOnoffCall(c)) return c.content;
-  const seconds = c.duration_seconds;
+  const seconds = displayedDuration(c);
   const duration = seconds != null && seconds > 0
     ? (seconds >= 60 ? Math.floor(seconds / 60) + ' min ' : '') + seconds % 60 + ' s'
     : null;
