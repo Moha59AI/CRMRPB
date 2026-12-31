@@ -36,6 +36,7 @@ import { fetchAffairesByContactId } from '@/services/affaires-service';
 import { createNote, journaliserPreparationContact } from '@/services/activity-service';
 import { fetchProfiles } from '@/services/profiles-service';
 import { communicationDetail, isOnoffCall } from '@/features/communications/onoff-detail';
+import { OnoffRecording } from '@/features/communications/onoff-recording';
 import { etatApresRetour, etatVersFiche } from '@/features/dossier/dossier-constants';
 import { ClientDocumentHistory } from '@/features/client-documents/client-document-history';
 import { FacturationClient } from '@/features/billing/facturation-client';
@@ -681,6 +682,7 @@ interface EvenementClient {
   icone: typeof Phone;
   titre: string;
   detail: string | null;
+  communication?: Communication;
   leadId: string | null;
 }
 
@@ -729,6 +731,7 @@ function SuiviRelationClient({
           ? (c.type === 'sms_outbound' ? 'SMS enregistré (non vérifié)' : (LIBELLE_COMMUNICATION[c.type] ?? 'Échange') + ' (non vérifié)')
           : LIBELLE_COMMUNICATION[c.type] ?? 'Échange',
       detail: communicationDetail(c, profiles),
+      communication: c,
       leadId: c.lead_id,
     })),
     ...notes.map((n) => ({
@@ -784,6 +787,7 @@ function SuiviRelationClient({
                     <time className="text-xs text-muted-foreground tabular">{formatDateTime(e.date)}</time>
                   </div>
                   {e.detail && <p className="mt-0.5 whitespace-pre-wrap text-sm text-muted-foreground">{e.detail}</p>}
+                  {e.communication && <OnoffRecording communication={e.communication} />}
                   {intervention && (
                     <button
                       type="button"

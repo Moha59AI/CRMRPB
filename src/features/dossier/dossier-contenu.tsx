@@ -16,10 +16,11 @@ import {
 } from '@/features/leads/lead-shared';
 import { fetchCommunications, fetchNotes, createNote } from '@/services/activity-service';
 import { communicationDetail } from '@/features/communications/onoff-detail';
+import { OnoffRecording } from '@/features/communications/onoff-recording';
 import { fetchTasks } from '@/services/planning-service';
 import { fetchInterventionsDuContact, analyserDoublon } from '@/services/leads-service';
 import { fetchOnifyGlassCaseByLeadId } from '@/services/cases-service';
-import type { Lead, Note, Profile } from '@/types';
+import type { Communication, Lead, Note, Profile } from '@/types';
 import type { AnalyseDoublon } from '@/services/leads-service';
 import { ONGLETS, type OngletDossier } from './dossier-constants';
 import { StatusBadge } from '@/features/leads/status-badge';
@@ -40,6 +41,7 @@ interface EvenementTimeline {
   icone: typeof Phone;
   titre: string;
   detail: string | null;
+  communication?: Communication;
 }
 
 const ICONE_COMM: Record<string, typeof Phone> = {
@@ -151,6 +153,7 @@ export function DossierContenu({
           ? (c.type === 'sms_outbound' ? 'SMS enregistré (non vérifié)' : (LIBELLE_COMM[c.type] ?? c.type) + ' (non vérifié)')
           : LIBELLE_COMM[c.type] ?? c.type,
         detail: communicationDetail(c, profiles),
+        communication: c,
       });
     }
     for (const n of notes ?? []) {
@@ -555,6 +558,7 @@ function Timeline({
                 {e.detail}
               </p>
             )}
+            {e.communication && <OnoffRecording communication={e.communication} />}
           </div>
         </li>
       ))}

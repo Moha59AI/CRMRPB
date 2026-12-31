@@ -106,3 +106,10 @@ verify_jwt = false
 # Verify the user JWT, then recheck the caller and the assigned line in the handler.
 [functions.onoff-documents]
 verify_jwt = true
+
+[functions.onoff-recording]
+verify_jwt = true
+
+# The scheduled worker consumes a single-use ticket issued by the database.
+[functions.onoff-recording-sync]
+verify_jwt = false

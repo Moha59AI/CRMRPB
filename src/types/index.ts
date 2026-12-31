@@ -559,6 +559,7 @@ export interface Communication {
   subject: string | null;
   duration_seconds: number | null;
   recording_url: string | null;
+  onoff_recording_status?: 'pending' | 'ready' | 'missing' | 'expired' | null;
   provider: string;
   external_id: string | null;
   delivered_at: string | null;
