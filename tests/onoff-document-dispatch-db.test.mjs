@@ -57,6 +57,7 @@ test('a concurrent click must serialize before testing the attempt, client and i
     "d.state in ('reserved','dispatching')", 'select count(*)', "'error','recent'",
   ]) assert.ok(guard.includes(clause), clause);
   assert.ok(reserve.includes('p_request is distinct from req.id'));
+  assert.ok(reserve.includes("req.status='revoked' or req.revoked_at is not null"));
   assert.match(gate, /create unique index [^;]*on public.onoff_document_dispatch\(installation_id,token_hash\) where token_hash is not null/);
 });
 

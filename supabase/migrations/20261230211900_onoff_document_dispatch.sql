@@ -72,6 +72,7 @@ begin
       'expires',req.expires_at,'missing',coalesce(missing,'{}'::text[]));
   elsif p_action='reserve' then
     if p_attempt is null or p_request is distinct from req.id
+      or req.status='revoked' or req.revoked_at is not null
       then return jsonb_build_object('error','changed'); end if;
     if exists (select 1 from public.onoff_document_dispatch d
         where d.id=p_attempt or (d.installation_id=cfg.id and (
