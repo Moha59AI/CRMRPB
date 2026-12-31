@@ -15,7 +15,7 @@ begin
   if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$'
      or p_phone is null or p_phone !~ '^(0[67][0-9]{8}|[+][1-9][0-9]{6,14})$'
      or p_external_id is null or p_external_id !~ '^sms:[^[:cntrl:]]{1,255}$'
-     or p_sent_at is null or not isfinite(p_sent_at) or p_sent_at > clock_timestamp()
+     or p_sent_at is null or not isfinite(p_sent_at) or p_sent_at > clock_timestamp() + interval '3 seconds'
   then return false; end if;
 
   -- Resolve the actor again in this installation at the event time.
@@ -40,11 +40,22 @@ begin
     and wc.workspace_id = r.workspace_id and wc.lead_id = l.id
   where r.workspace_id = v_workspace and r.token_hash = p_token_hash
     and r.status in ('open','complete') and r.revoked_at is null
-    and r.created_at <= p_sent_at and p_sent_at < r.expires_at
+    and r.created_at <= p_sent_at + interval '3 seconds' and p_sent_at < r.expires_at
     and (r.submitted_at is null or p_sent_at < r.submitted_at)
     and l.archived_at is null and public.onoff_contact_phone(l.phone) = public.onoff_contact_phone(p_phone)
   for update of r, l;
   if not found then return false; end if;
+
+  -- Neither a shared number nor a matching portal URL alone permits
+  -- importing staff messages. Require a dispatch for this exact sender.
+  if not exists (
+    select 1 from public.onoff_document_dispatch d
+    join public.onoff_contact_targets t on t.id=d.target_id and t.installation_id=d.installation_id
+    where d.installation_id=p_installation and d.token_hash=p_token_hash and d.lead_id=v_lead
+      and t.line=p_line and d.state in ('dispatching','submitted','unknown')
+      and d.dispatch_at<=p_sent_at+interval '3 seconds'
+  ) and not exists (select 1 from public.onoff_settings s where s.id=p_installation and s.line=p_line)
+    then return false; end if;
 
   -- The owner history import may have inserted this exact masked SMS
   -- first. Only promote such a row once. A replay cannot advance a lead.
@@ -72,6 +83,12 @@ begin
       select 1 from public.client_document_requests r
       where r.workspace_id = v_workspace and r.lead_id = v_lead and r.status = 'complete'
     );
+  update public.onoff_document_dispatch d set state='confirmed'
+    from public.onoff_contact_targets t
+    where d.installation_id=p_installation and d.lead_id=v_lead and d.token_hash=p_token_hash
+      and t.id=d.target_id and t.installation_id=p_installation and t.line=p_line
+      and d.state in ('dispatching','submitted','unknown')
+      and d.dispatch_at<=p_sent_at+interval '3 seconds';
   update public.onoff_settings set last_sms = clock_timestamp()
     where id = p_installation and line = p_line;
   return true;

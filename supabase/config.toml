@@ -102,3 +102,7 @@ verify_jwt = false
 # The worker checks the same dedicated automation key as the Meta queue.
 [functions.onoff-contact-sync]
 verify_jwt = false
+
+# Verify the user JWT, then recheck the caller and the assigned line in the handler.
+[functions.onoff-documents]
+verify_jwt = true

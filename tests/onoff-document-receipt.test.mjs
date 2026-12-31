@@ -134,7 +134,7 @@ test('the SQL receipt is service-only, scoped, idempotent and cannot downgrade c
   assert.match(sql, /p\.workspace_id = cfg\.workspace_id/);
   assert.match(sql, /cfg\.id = p_installation and \(cfg\.line = p_line or a\.line is not null\)/);
   assert.match(sql, /r\.workspace_id = v_workspace and r\.token_hash = p_token_hash/);
-  assert.match(sql, /r\.created_at <= p_sent_at and p_sent_at < r\.expires_at/);
+  assert.match(sql, /r\.created_at <= p_sent_at \+ interval '3 seconds' and p_sent_at < r\.expires_at/);
   assert.match(sql, /r\.revoked_at is null/);
   assert.match(sql, /l\.archived_at is null and public\.onoff_contact_phone\(l\.phone\) = public\.onoff_contact_phone\(p_phone\)/);
   assert.match(sql, /on conflict \(workspace_id, provider, external_id\) do update[\s\S]+existing\.user_id is null[\s\S]+if not found then return false; end if;\s+update public\.leads/);
