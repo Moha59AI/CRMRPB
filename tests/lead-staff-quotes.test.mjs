@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+const read = (path) => readFile(new URL('../' + path, import.meta.url), 'utf8');
+test('devis internes distincts de la collecte et limités aux PDF', async () => {
+  const panel = await read('src/features/dossier/documents-client-panel.tsx');
+  const service = await read('src/services/lead-staff-quotes-service.ts');
+  const section = await read('src/features/dossier/lead-staff-quotes.tsx');
+  const portal = await read('supabase/functions/client-documents/index.ts');
+  assert.match(panel, /<StaffDocumentIndexer/);
+  assert.match(panel, /<LeadStaffQuotes/);
+  assert.match(section, /Documents internes à l’équipe, non transmis au client/);
+  assert.match(section, /admin', 'manager', 'advisor/);
+  assert.match(section, /actorProfile.workspace_id === lead.workspace_id/);
+  assert.match(service, /file\.slice\(0, 5\)\.text\(\) !== '%PDF-'/);
+  assert.match(service, /upsert: false/);
+  assert.match(service, /from\('lead_staff_quotes'\)/);
+  assert.doesNotMatch(service, /client_document_(?:requests|items|files)|onify|\.update\(/i);
+  assert.doesNotMatch(portal, /lead-staff-quotes|lead_staff_quotes/);
+});
+test('migration stockage privé, RLS sans exposition ou modification de tables existantes', async () => {
+  const sql = await read('supabase/migrations/20261231124038_lead_staff_quotes.sql');
+  assert.match(sql, /enable row level security/i);
+  assert.match(sql, /revoke all .*from public, anon, authenticated/i);
+  assert.match(sql, /grant select, insert .* to authenticated/i);
+  assert.match(sql, /'lead-staff-quotes', 'lead-staff-quotes', false, 12582912, array\['application\/pdf'\]/i);
+  assert.match(sql, /p\.role in \('admin','manager','advisor'\)/);
+  assert.match(sql, /l\.workspace_id = lead_staff_quotes\.workspace_id/);
+  assert.match(sql, /not exists \(select 1 from public\.lead_staff_quotes q where q\.storage_path = storage\.objects\.name\)/);
+  assert.doesNotMatch(sql, /security definer|alter table public\.(?!lead_staff_quotes)|client_document_|update public\.leads/i);
+});

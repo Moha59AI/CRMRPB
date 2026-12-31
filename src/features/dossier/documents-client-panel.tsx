@@ -17,6 +17,7 @@ import {
 import type { Lead } from '@/types';
 import { ClaimDeclarationStaffPanel } from '@/features/claim-declarations/claim-declarations';
 import { StaffDocumentIndexer } from './staff-document-indexer';
+import { LeadStaffQuotes } from './lead-staff-quotes';
 
 export function DocumentsClientPanel({ lead }: { lead: Lead }) {
   const queryClient = useQueryClient();
@@ -129,6 +130,7 @@ export function DocumentsClientPanel({ lead }: { lead: Lead }) {
       </section>
 
       <StaffDocumentIndexer lead={lead} requests={requests.data ?? []} />
+      <LeadStaffQuotes key={lead.id} lead={lead} />
 
       {current ? (
         <section className="rounded-xl border border-border bg-card p-4 sm:p-5">

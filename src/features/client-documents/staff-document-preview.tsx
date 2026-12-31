@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { createStaffDocumentPreviewUrl } from '@/services/client-documents-service';
+import { createLeadStaffQuotePreviewUrl } from '@/services/lead-staff-quotes-service';
 
 const APERCU_VALIDE_MS = 55 * 60 * 1000;
 
@@ -30,16 +31,18 @@ export function StaffDocumentPreview({
   storagePath,
   originalName,
   mimeType,
+  bucket = 'client-documents',
 }: {
   storagePath: string;
   originalName: string;
   mimeType: string | null;
+  bucket?: 'client-documents' | 'lead-staff-quotes';
 }) {
   const [telechargement, setTelechargement] = useState(false);
   const [imageIllisible, setImageIllisible] = useState(false);
   const preview = useQuery({
-    queryKey: ['client-document-preview', storagePath],
-    queryFn: () => createStaffDocumentPreviewUrl(storagePath),
+    queryKey: bucket === 'client-documents' ? ['client-document-preview', storagePath] : ['lead-staff-quote-preview', storagePath],
+    queryFn: () => bucket === 'client-documents' ? createStaffDocumentPreviewUrl(storagePath) : createLeadStaffQuotePreviewUrl(storagePath),
     staleTime: APERCU_VALIDE_MS,
     gcTime: 60 * 60 * 1000,
     refetchInterval: APERCU_VALIDE_MS,
