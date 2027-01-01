@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/features/auth/auth-context';
 import { fetchAppointments, fetchTasks } from '@/services/planning-service';
 import { CommercialDashboard } from './commercial-dashboard';
+import { CommercialControlContent } from '@/features/relances/commercial-control-dialog';
 import { enregistrerObjectifAnnuel, fetchReglagesEntreprise } from '@/services/admin-service';
 import {
   calculerIndicateurs, fetchDonneesAccueil,
@@ -192,7 +193,7 @@ function BandeauCa({
   benefice: number; encours: number; delai: number | null; devisAcceptes: number;
 }) {
   const colonnes: { icon: LucideIcon; label: string; valeur: ReactNode; note?: string }[] = [
-    { icon: PiggyBank, label: 'Bénéfice net', valeur: euros.format(benefice), note: 'marge estimée' },
+    { icon: PiggyBank, label: 'Marge estimée', valeur: euros.format(benefice), note: 'selon données CRM' },
     { icon: Wallet, label: 'Encours clients', valeur: euros.format(encours), note: 'reste à encaisser' },
     {
       icon: Timer, label: 'Délai de paiement',
@@ -839,6 +840,18 @@ export function TodayPage() {
         )}
       />
 
+      {profile?.role === 'manager' && (
+        <section aria-label="Priorités commerciales de l'équipe" className="space-y-3 rounded-2xl border border-border bg-card p-4">
+          <h2 className="text-lg font-semibold">Priorités commerciales de l’équipe</h2>
+          <p className="text-sm text-muted-foreground">File partagée, y compris les dossiers à répartir. Aucun dossier n’est attribué automatiquement.</p>
+          <CommercialControlContent key={profile.id} workspaceId={profile.workspace_id} profileId={profile.id} close={() => undefined} />
+          <div className="flex flex-wrap gap-2">
+            <Button asChild size="sm"><Link to="/relances">Traiter les relances</Link></Button>
+            <Button asChild size="sm" variant="outline"><Link to="/leads">Tous les dossiers</Link></Button>
+            <Button asChild size="sm" variant="outline"><a href="#accueil-finance">Voir les indicateurs financiers</a></Button>
+          </div>
+        </section>
+      )}
       {estConseiller ? (
         <CommercialDashboard key={profile.id} advisorId={profile.id} />
       ) : (
@@ -850,7 +863,7 @@ export function TodayPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_300px]">
+      <div id="accueil-finance" className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_300px]">
         {/* Colonne principale */}
         <div className="min-w-0 space-y-5">
           <BandeauCa

@@ -456,13 +456,13 @@ function InvoiceList({ rows, filter, setFilter }: { rows: ReturnType<typeof buil
       </Select>
     </div>
     {filtered.length === 0 ? <p className="p-6 text-center text-sm text-muted-foreground">Aucune facture pour ce filtre.</p> : <>
-      <div className="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,0.65fr)_minmax(0,0.85fr)_repeat(3,minmax(0,0.8fr))] gap-3 bg-muted/50 px-4 py-2 text-xs font-medium text-muted-foreground lg:grid"><span>Facture / Client</span><span>Date</span><span>Statut</span><span className="text-right">Facturé TTC</span><span className="text-right">Encaissé connu</span><span className="text-right">Reste dû connu</span></div>
+      <div className="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,0.65fr)_minmax(0,0.85fr)_repeat(3,minmax(0,0.8fr))] gap-3 bg-muted/50 px-4 py-2 text-xs font-medium text-muted-foreground lg:grid"><span>Facture / Client</span><span>Date</span><span>Statut CRM / banque</span><span className="text-right">Facturé TTC</span><span className="text-right">Encaissé connu</span><span className="text-right">Reste dû connu</span></div>
       <div className="divide-y divide-border">{filtered.slice(0, limit).map(({ invoice, contactName }) => {
         const status = invoiceDisplayStatus(invoice, now); const known = hasCompletePaymentData(invoice);
         return <div key={invoice.id} className="grid min-w-0 grid-cols-2 items-start gap-2 p-4 text-sm lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.65fr)_minmax(0,0.85fr)_repeat(3,minmax(0,0.8fr))] lg:items-center lg:gap-3">
           <div className="min-w-0"><p className="break-words font-semibold">{invoice.invoice_number}</p><p className="break-words text-xs text-muted-foreground">{contactName}</p></div>
           <span className="text-right text-xs text-muted-foreground lg:text-left">{formatDate(invoice.issue_date)}</span>
-          <div className="col-span-2 lg:col-span-1"><Badge variant="secondary" className={cn('max-w-full whitespace-normal rounded-md text-[10px]', status.tone)}>{status.label}</Badge></div>
+          <div className="col-span-2 space-y-1 lg:col-span-1"><Badge variant="secondary" className={cn('max-w-full whitespace-normal rounded-md text-[10px]', status.tone)}>{status.label}</Badge>{invoice.status !== 'draft' && invoice.status !== 'cancelled' && <p className="text-[11px] leading-snug text-muted-foreground">Crédit bancaire non vérifié</p>}</div>
           <div className="col-span-2 grid grid-cols-3 gap-2 text-xs lg:contents">
             <div className="min-w-0 lg:text-right"><p className="text-muted-foreground lg:hidden">Facturé TTC</p><p className="mt-1 break-words font-semibold tabular-nums lg:mt-0">{euro.format(numeric(invoice.amount_ttc))}</p></div>
             <div className="min-w-0 lg:text-right"><p className="text-muted-foreground lg:hidden">Encaissé</p><p className="mt-1 break-words font-semibold tabular-nums lg:mt-0">{known ? euro.format(numeric(invoice.amount_paid)) : 'Non sync.'}</p></div>

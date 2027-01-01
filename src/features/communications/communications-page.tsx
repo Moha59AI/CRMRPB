@@ -1,4 +1,9 @@
 import { useState, useMemo } from 'react';
+import { useAuth } from '@/features/auth/auth-context';
+import { ConversationInbox } from './conversation-inbox';
+import { groupInbox } from './inbox-model';
+import { fetchInboxEvents, PAGE_INBOX } from './inbox-service';
+import { OnoffRecording } from './onoff-recording';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -11,6 +16,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -25,11 +31,10 @@ import type {
   Communication, SmsTemplate, Lead, Contact,
   CommunicationType, CommunicationStatus,
 } from '@/types';
-import { createCommunication, createSmsTemplate, fetchCommunications, fetchSmsTemplates, journaliserPreparationContact } from '@/services/activity-service';
+import { createCommunication, createSmsTemplate, fetchSmsTemplates, journaliserPreparationContact } from '@/services/activity-service';
 import { fetchContacts } from '@/services/contacts-service';
 import { fetchLeads } from '@/services/leads-service';
 import { fetchProfiles } from '@/services/profiles-service';
-import { supabase } from '@/lib/supabase';
 import { displayedDuration, isOnoffCall, onoffAgent, onoffStatus } from './onoff-detail';
 
 // ============ LABELS ============
@@ -55,7 +60,7 @@ const commStatusLabels: Record<string, string> = {
   cancelled: 'Annulé',
 };
 
-type FilterKey = 'all' | 'onoff' | 'sms' | 'calls' | 'notes' | 'missed';
+type FilterKey = 'all' | 'onoff' | 'sms' | 'calls' | 'notes' | 'missed' | 'inbound' | 'outbound';
 
 const filterItems: { key: FilterKey; label: string }[] = [
   { key: 'all', label: 'Toutes' },
@@ -64,6 +69,8 @@ const filterItems: { key: FilterKey; label: string }[] = [
   { key: 'calls', label: 'Appels' },
   { key: 'notes', label: 'Notes' },
   { key: 'missed', label: 'Appels manqués' },
+  { key: 'inbound', label: 'Entrants' },
+  { key: 'outbound', label: 'Sortants' },
 ];
 
 function matchesFilter(comm: Communication, filter: FilterKey): boolean {
@@ -80,6 +87,10 @@ function matchesFilter(comm: Communication, filter: FilterKey): boolean {
       return comm.type === 'note';
     case 'missed':
       return comm.type === 'call_missed';
+    case 'inbound':
+      return !comm.type.startsWith('email') && comm.type !== 'note' && comm.direction === 'inbound';
+    case 'outbound':
+      return !comm.type.startsWith('email') && comm.type !== 'note' && comm.direction === 'outbound';
     default:
       return true;
   }
@@ -146,18 +157,13 @@ function formatFull(iso: string): string {
 
 // ============ MAIN PAGE ============
 
-// Filtrer avant la limite pour que les emails et les notes ne masquent pas les appels.
-async function fetchOnoffCalls(): Promise<Communication[]> {
-  const { data, error } = await supabase.from('communications').select('*')
-    .eq('provider', 'onoff')
-    .in('type', ['call_inbound', 'call_outbound', 'call_missed', 'voicemail'])
-    .order('created_at', { ascending: false }).limit(200);
-  if (error) throw new Error(error.message);
-  return (data as Communication[]) ?? [];
-}
-
 export function CommunicationsPage() {
   const [params, setParams] = useSearchParams();
+  const { profile, actorProfile } = useAuth();
+  const workspaceId = profile?.workspace_id ?? '';
+  const identity = `${workspaceId}:${profile?.id ?? ""}:${actorProfile?.id ?? ""}`;
+  const [view, setView] = useState<'inbox'|'journal'>('inbox');
+  const [limit, setLimit] = useState(PAGE_INBOX);
   const filter = filterItems.find(item => item.key === params.get('filtre'))?.key ?? 'all';
   const onoffOnly = filter === 'onoff';
   const setFilter = (key: FilterKey) => {
@@ -172,32 +178,33 @@ export function CommunicationsPage() {
   const [templatesOpen, setTemplatesOpen] = useState(false);
 
   const { data: communications, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['communications', onoffOnly ? 'onoff' : 'all'],
-    queryFn: () => onoffOnly ? fetchOnoffCalls() : fetchCommunications({}),
+    queryKey: ['communications', identity, onoffOnly ? 'onoff' : 'all', limit],
+    queryFn: () => fetchInboxEvents(workspaceId, limit, onoffOnly),
+    enabled: !!workspaceId,
     refetchInterval: onoffOnly ? 15_000 : 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
   });
 
   const { data: profiles } = useQuery({
-    queryKey: ['profiles'], queryFn: fetchProfiles,
+    queryKey: ['profiles', identity], queryFn: fetchProfiles,
     enabled: !!communications?.some(isOnoffCall),
   });
-  const { data: leads } = useQuery({ queryKey: ['leads-all'], queryFn: () => fetchLeads({}) });
-  const { data: contacts } = useQuery({ queryKey: ['contacts-all'], queryFn: () => fetchContacts({}) });
-  const { data: templates } = useQuery({ queryKey: ['sms-templates'], queryFn: fetchSmsTemplates });
+  const { data: leads } = useQuery({ queryKey: ['leads-all', identity], queryFn: () => fetchLeads({}), enabled: !!workspaceId });
+  const { data: contacts } = useQuery({ queryKey: ['contacts-all', identity], queryFn: () => fetchContacts({}), enabled: !!workspaceId });
+  const { data: templates } = useQuery({ queryKey: ['sms-templates', identity], queryFn: fetchSmsTemplates, enabled: !!workspaceId });
 
   const leadMap = useMemo(() => {
     const m = new Map<string, Lead>();
-    (leads ?? []).forEach((l) => m.set(l.id, l));
+    (leads ?? []).filter(l=>l.workspace_id===workspaceId).forEach((l) => m.set(l.id, l));
     return m;
-  }, [leads]);
+  }, [leads, workspaceId]);
 
   const contactMap = useMemo(() => {
     const m = new Map<string, Contact>();
-    (contacts ?? []).forEach((c) => m.set(c.id, c));
+    (contacts ?? []).filter(c=>c.workspace_id===workspaceId).forEach((c) => m.set(c.id, c));
     return m;
-  }, [contacts]);
+  }, [contacts, workspaceId]);
 
   const resolveName = (comm: Communication): string | null => {
     if (comm.contact_id) {
@@ -206,7 +213,7 @@ export function CommunicationsPage() {
     }
     if (comm.lead_id) {
       const l = leadMap.get(comm.lead_id);
-      if (l) return [l.first_name, l.last_name].filter(Boolean).join(' ') || l.phone || null;
+      if (l && (!comm.contact_id || !l.contact_id || comm.contact_id===l.contact_id)) return [l.first_name, l.last_name].filter(Boolean).join(' ') || l.phone || null;
     }
     return null;
   };
@@ -224,16 +231,32 @@ export function CommunicationsPage() {
       calls: all.filter((c) => matchesFilter(c, 'calls')).length,
       notes: all.filter((c) => matchesFilter(c, 'notes')).length,
       missed: all.filter((c) => matchesFilter(c, 'missed')).length,
+      inbound: all.filter((c) => matchesFilter(c, 'inbound')).length,
+      outbound: all.filter((c) => matchesFilter(c, 'outbound')).length,
     } as Record<FilterKey, number>;
   }, [communications]);
 
+  const threads = useMemo(() => groupInbox(filtered, contacts ?? [], leads ?? [], workspaceId), [filtered, contacts, leads, workspaceId]);
+
   return (
-    <div className="flex flex-1 flex-col overflow-hidden">
+    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
       <PageHeader
         title="Communications"
-        description="SMS, appels et notes internes"
+        description="Conversations par client, appels, SMS et journal interne"
+        compactMobile
+        compactWorkArea
         action={
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <>
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild><Button type="button" size="sm" variant="outline" className="min-h-11 rounded-full md:hidden">Actions</Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={()=>setCallOpen(true)}><Phone className="mr-2 size-4"/>Déclarer un appel</DropdownMenuItem>
+              <DropdownMenuItem onSelect={()=>setSmsOpen(true)}><MessageSquare className="mr-2 size-4"/>Préparer un SMS</DropdownMenuItem>
+              <DropdownMenuItem onSelect={()=>setNoteOpen(true)}><StickyNote className="mr-2 size-4"/>Ajouter une note</DropdownMenuItem>
+              <DropdownMenuItem onSelect={()=>setTemplatesOpen(true)}><Settings className="mr-2 size-4"/>Modèles SMS</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <div className="hidden items-center gap-2 md:flex">
             <Button
               variant="outline"
               size="sm"
@@ -244,11 +267,19 @@ export function CommunicationsPage() {
               Modèles SMS
             </Button>
           </div>
+          </>
         }
       />
 
+      <div className="gutter-x flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-2 py-2">
+        <div className="flex min-w-0 gap-1" aria-label="Affichage des communications">
+          <Button type="button" className="min-h-11 rounded-full" size="sm" variant={view==='inbox'?'default':'outline'} aria-pressed={view==='inbox'} onClick={()=>setView('inbox')}>Conversations</Button>
+          <Button type="button" className="min-h-11 rounded-full" size="sm" variant={view==='journal'?'default':'outline'} aria-pressed={view==='journal'} onClick={()=>setView('journal')}>Journal</Button>
+        </div>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground"><span>{communications?.length??0} chargés</span>{(communications?.length??0)>=limit&&<Button size="sm" variant="outline" disabled={isLoading} onClick={()=>setLimit(n=>n+PAGE_INBOX)}>Charger plus</Button>}</div>
+      </div>
       {/* Action bar */}
-      <div className="grid grid-cols-2 gap-2 gutter-x border-b border-border py-3 sm:flex sm:flex-wrap sm:items-center">
+      <div className="hidden shrink-0 gap-2 gutter-x border-b border-border py-3 md:flex md:flex-wrap md:items-center">
         <Button size="sm" className="w-full justify-center rounded-full sm:w-auto" onClick={() => setCallOpen(true)}>
           <Phone className="mr-2 h-4 w-4" />
           Déclarer un appel
@@ -263,11 +294,11 @@ export function CommunicationsPage() {
         </Button>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden sm:flex-row">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden lg:flex-row">
         {/* Sidebar filters */}
-        <aside className="w-full shrink-0 border-b border-border bg-card/50 sm:w-56 sm:border-b-0 sm:border-r sm:overflow-y-auto sm:scrollbar-thin">
-          <nav className="flex gap-1 overflow-x-auto p-2 scrollbar-thin sm:flex-col sm:overflow-visible sm:p-3">
-            <p className="hidden px-3 pb-2 pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground sm:block">
+        <aside className="w-full min-w-0 shrink-0 border-b border-border bg-card/50 lg:w-44 lg:border-b-0 lg:border-r lg:overflow-y-auto lg:scrollbar-thin">
+          <nav className="flex gap-1 overflow-x-auto px-2 py-1 scrollbar-thin lg:flex-col lg:overflow-visible lg:p-3">
+            <p className="hidden px-3 pb-2 pt-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground lg:block">
               Filtrer
             </p>
             {filterItems.map((item) => {
@@ -276,6 +307,7 @@ export function CommunicationsPage() {
                 <button
                   key={item.key}
                   onClick={() => setFilter(item.key)}
+                  aria-pressed={active}
                   className={
                     'flex min-h-10 shrink-0 items-center justify-between gap-3 rounded-full px-3 py-2 text-sm font-medium transition sm:rounded-lg ' +
                     (active
@@ -288,7 +320,7 @@ export function CommunicationsPage() {
                     <span
                       className={
                         'rounded-full px-2 py-0.5 text-[10px] font-semibold ' +
-                        (active ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')
+                        (active ? 'bg-white/15 text-secondary-foreground' : 'bg-muted text-muted-foreground')
                       }
                     >
                       {counts[item.key] ?? 0}
@@ -299,17 +331,20 @@ export function CommunicationsPage() {
             })}
           </nav>
 
-          <div className="mx-3 mb-3 hidden rounded-lg border bg-muted/40 p-3 sm:block">
+          <div className="mx-3 mb-3 hidden rounded-lg border bg-muted/40 p-3 lg:block">
             <p className="text-xs font-semibold">Journal des appels</p>
             <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
-              Le filtre Appels Onoff affiche les 200 derniers appels et messages vocaux importés.
+              Le filtre Appels Onoff charge les appels et messages vocaux importés avant les autres filtres. Les compteurs portent seulement sur les échanges chargés.
               Un appel lancé depuis le CRM reste une action distincte.
             </p>
           </div>
         </aside>
 
-        {/* Main list */}
-        <div className="flex-1 overflow-y-auto scrollbar-thin">
+        {/* Boîte de réception : présentation isolée, sans modifier les liens. */}
+        {!isLoading && !isError && filtered.length>0 && view==='inbox' ? <ConversationInbox
+          key={`${identity}:${filter}`} threads={threads}
+          renderEvent={comm=><CommunicationRow comm={comm} name={null} agent={onoffAgent(comm,profiles)} fullContent/>}
+        /> : <div className="min-w-0 flex-1 overflow-y-auto scrollbar-thin">
           {isLoading && (
             <div className="p-3 sm:p-6">
               <div className="space-y-3">
@@ -379,7 +414,7 @@ export function CommunicationsPage() {
               ))}
             </div>
           )}
-        </div>
+        </div>}
       </div>
 
       {/* Dialogs */}
@@ -404,7 +439,7 @@ export function CommunicationsPage() {
 
 // ============ COMMUNICATION ROW ============
 
-function CommunicationRow({ comm, name, agent }: { comm: Communication; name: string | null; agent: string | null }) {
+function CommunicationRow({ comm, name, agent, fullContent=false }: { comm: Communication; name: string | null; agent: string | null; fullContent?: boolean }) {
   const { Icon, className: iconClass } = typeIcon(comm.type);
   const onoff = isOnoffCall(comm);
   const duration = displayedDuration(comm);
@@ -415,8 +450,8 @@ function CommunicationRow({ comm, name, agent }: { comm: Communication; name: st
   const DirIcon = isOutbound ? ArrowUpRight : ArrowDownLeft;
 
   return (
-    <div className="rounded-lg border border-border bg-card p-4 transition hover:shadow-sm">
-      <div className="flex items-start gap-3">
+    <div className={`min-w-0 rounded-xl border border-border ${fullContent&&comm.direction==='outbound'?'bg-primary/5':'bg-card'} p-3 transition hover:shadow-sm`}>
+      <div className="flex min-w-0 flex-wrap items-start gap-2 sm:flex-nowrap sm:gap-3">
         {/* Type icon */}
         <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${iconClass}`}>
           <Icon className="h-4 w-4" strokeWidth={2} />
@@ -424,7 +459,7 @@ function CommunicationRow({ comm, name, agent }: { comm: Communication; name: st
 
         {/* Content */}
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium text-foreground">
               {nonVerifie && comm.type === 'sms_outbound' ? 'SMS enregistré' : commTypeLabels[comm.type] ?? comm.type}
             </span>
@@ -440,10 +475,10 @@ function CommunicationRow({ comm, name, agent }: { comm: Communication; name: st
           </div>
 
           {comm.subject && (
-            <p className={onoff ? 'mt-1 break-words text-sm font-medium' : 'mt-1 truncate text-sm font-medium text-foreground'}>{comm.subject}</p>
+            <p className={onoff||fullContent ? 'mt-1 break-words text-sm font-medium' : 'mt-1 truncate text-sm font-medium text-foreground'}>{comm.subject}</p>
           )}
           {comm.content && (
-            <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{comm.content}</p>
+            <p className={`mt-1 break-words text-sm text-muted-foreground ${fullContent?'whitespace-pre-wrap':'line-clamp-2'}`}>{comm.content}</p>
           )}
           <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
             <span title={formatFull(comm.created_at)}>{onoff ? formatFull(comm.created_at) : formatRelative(comm.created_at)}</span>
@@ -459,6 +494,7 @@ function CommunicationRow({ comm, name, agent }: { comm: Communication; name: st
               <span className="uppercase">{comm.provider}</span>
             )}
           </div>
+          {fullContent && <OnoffRecording communication={comm}/>}
         </div>
 
         {/* Status */}

@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/features/auth/auth-context';
 import { createTask, updateTask } from '@/services/planning-service';
 import type { Lead, Profile, Task, TaskPriority, TaskType } from '@/types';
 
@@ -55,7 +56,9 @@ export function LeadTasksPanel({
   tasks: Task[];
 }) {
   const queryClient = useQueryClient();
+  const { profile } = useAuth();
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [voirToutes, setVoirToutes] = useState(false);
   const [title, setTitle] = useState('Rappeler le client');
   const [description, setDescription] = useState('');
   const [type, setType] = useState<TaskType>('call');
@@ -76,6 +79,12 @@ export function LeadTasksPanel({
     queryClient.invalidateQueries({ queryKey: ['followup-tasks'] });
     queryClient.invalidateQueries({ queryKey: ['accueil', 'taches'] });
     queryClient.invalidateQueries({ queryKey: ['relances'] });
+    queryClient.invalidateQueries({ queryKey: ['relances-compteurs'] });
+    queryClient.invalidateQueries({ queryKey: ['commercial-control'] });
+    queryClient.invalidateQueries({ queryKey: ['accueil-commercial'] });
+    queryClient.invalidateQueries({ queryKey: ['commercial-pilotage'] });
+    queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    queryClient.invalidateQueries({ queryKey: ['notifications-unread-count'] });
   };
 
   const createMutation = useMutation({
@@ -83,6 +92,7 @@ export function LeadTasksPanel({
       if (!title.trim()) throw new Error('Donnez un titre à la tâche.');
       const echeance = new Date(dueAt);
       if (!dueAt || Number.isNaN(echeance.getTime())) throw new Error('Choisissez une date et une heure.');
+      if (echeance.getTime() <= Date.now()) throw new Error('Choisissez une échéance future.');
       const result = await createTask({
         lead_id: lead.id,
         contact_id: lead.contact_id,
@@ -97,6 +107,7 @@ export function LeadTasksPanel({
         origin: 'manual',
       });
       if (result.error) throw new Error(result.error);
+      if (!result.task?.id) throw new Error('La création n’a pas pu être confirmée. Actualisez les tâches avant de réessayer.');
       return result.task;
     },
     onSuccess: () => {
@@ -128,7 +139,7 @@ export function LeadTasksPanel({
     setType(action?.type ?? 'call');
     setPriority('normal');
     setDueAt(prochaineEcheance());
-    setAssignedUserId(lead.assigned_user_id ?? 'unassigned');
+    setAssignedUserId(lead.assigned_user_id ?? (profiles.some(p => p.id === profile?.id) ? profile!.id : 'unassigned'));
     setDialogOpen(true);
   };
 
@@ -179,7 +190,7 @@ export function LeadTasksPanel({
             </div>
           ) : (
             <div className="space-y-2">
-              {activeTasks.slice(0, 4).map((task) => {
+              {(voirToutes ? activeTasks : activeTasks.slice(0, 4)).map((task) => {
                 const Icon = ICONE_TYPE[task.type] ?? CalendarClock;
                 const overdue = Boolean(task.due_at && new Date(task.due_at).getTime() < Date.now());
                 return (
@@ -214,6 +225,12 @@ export function LeadTasksPanel({
                   </div>
                 );
               })}
+              {activeTasks.length > 4 && (
+                <Button type="button" size="sm" variant="outline" aria-expanded={voirToutes}
+                  className="w-full rounded-lg" onClick={() => setVoirToutes(v => !v)}>
+                  {voirToutes ? 'Réduire la liste' : `Afficher les ${activeTasks.length - 4} autres tâches`}
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -230,7 +247,7 @@ export function LeadTasksPanel({
             </DialogDescription>
           </DialogHeader>
 
-          <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); createMutation.mutate(); }}>
+          <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); if (!createMutation.isPending) createMutation.mutate(); }}>
             <div className="space-y-1.5">
               <Label htmlFor="task-title">Action à faire</Label>
               <Input
@@ -283,7 +300,15 @@ export function LeadTasksPanel({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="task-due-at">Date et heure</Label>
+              <Label htmlFor="task-due-at">Date et heure (heure locale)</Label>
+              <div className="flex flex-wrap gap-2">
+                {[1,4,24,72].map(hours => (
+                  <Button key={hours} type="button" size="sm" variant="outline" onClick={() => {
+                    const d = new Date(Date.now() + hours * 3600000);
+                    setDueAt(new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16));
+                  }}>Dans {hours} h</Button>
+                ))}
+              </div>
               <Input
                 id="task-due-at"
                 type="datetime-local"

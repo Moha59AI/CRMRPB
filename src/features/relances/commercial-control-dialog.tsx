@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, ArrowRight, CalendarClock, Clock3, ListChecks, Loader2, RefreshCw, ShieldCheck, UserRound } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { fondDepuis } from '@/features/dossier/dossier-constants';
 import { useAuth } from '@/features/auth/auth-context';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -35,6 +36,7 @@ export function CommercialControlLauncher() {
 
 export function CommercialControlContent({ workspaceId,profileId,close }: {workspaceId:string; profileId:string; close:()=>void}) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [filter,setFilter] = useState<ControlFilter>('issues');
   const [limit,setLimit] = useState(12);
   const q = useQuery({ queryKey:[...CONTROL_QUERY_KEY,workspaceId,profileId],
@@ -71,7 +73,7 @@ export function CommercialControlContent({ workspaceId,profileId,close }: {works
     <details className="rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground"><summary className="cursor-pointer font-medium">Comment les indicateurs sont calculés</summary><p className="mt-2 leading-relaxed">Prospects avant intervention : échéance du lead ou d’une tâche commerciale ouverte. Les tâches terminées, dossiers archivés, perdus et interventions déjà planifiées/terminées sont exclus. Le responsable de tâche ne remplace pas l’attribution de la fiche. Une fiche est comptée une seule fois dans le total.</p></details>
     {(report.duplicateCount>0 || report.interventionCount>0) && <p className="rounded-lg bg-muted p-3 text-xs">Exclusions : {report.duplicateCount} doublon(s) signalé(s), {report.interventionCount} intervention(s) déjà enregistrée(s).</p>}
     <div aria-live="polite" className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold">{visible.length} fiche(s) dans cette vue</h3></div>
-    {visible.length ? <ul className="space-y-2">{visible.slice(0,limit).map(row=><ControlCard key={row.lead.id} row={row} open={()=>{close();navigate(`/interventions/${row.lead.id}`);}} />)}</ul> : <div className="rounded-xl border border-border p-6 text-center"><ShieldCheck className="mx-auto size-6 text-done" /><p className="mt-2 text-sm font-medium">Aucune fiche dans ce filtre</p></div>}
+    {visible.length ? <ul className="space-y-2">{visible.slice(0,limit).map(row=><ControlCard key={row.lead.id} row={row} open={()=>{close();navigate(`/interventions/${row.lead.id}`, { state: { background: fondDepuis(location) } });}} />)}</ul> : <div className="rounded-xl border border-border p-6 text-center"><ShieldCheck className="mx-auto size-6 text-done" /><p className="mt-2 text-sm font-medium">Aucune fiche dans ce filtre</p></div>}
     {visible.length>limit && <Button variant="outline" className="w-full rounded-xl" onClick={()=>setLimit(n=>n+20)}>Afficher la suite ({visible.length-limit})</Button>}
   </div>;
 }

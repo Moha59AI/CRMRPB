@@ -1,3 +1,5 @@
+import { InterventionReadiness } from './intervention-readiness';
+import { commandeLabel } from './readiness-status';
 import { PhotosRendezVousPlanning } from '@/features/techniciens/photos-intervention';
 import { useEffect, useMemo, useState } from 'react';
 import { fondDepuis } from '@/features/dossier/dossier-constants';
@@ -328,9 +330,9 @@ function AppointmentBlock({
         {estRendezVousAtelier(appt) && <PastilleAtelier compacte />}
         <span className="truncate font-medium">{appt.title}</span>
         {appt.type === 'intervention' && appt.glass_ordered && (
-          <span className="shrink-0 text-done" title="Pare-brise commandé">
+          <span className="shrink-0 text-done" title="Commande cochée (CRM)">
             <PackageCheck className="size-3" aria-hidden />
-            <span className="sr-only">Pare-brise commandé</span>
+            <span className="sr-only">Commande cochée (CRM)</span>
           </span>
         )}
       </div>
@@ -552,7 +554,7 @@ function RendezVousEnLigne({
         </span>
         {appt.type === 'intervention' && appt.glass_ordered && (
           <span className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-done">
-            <PackageCheck className="size-3" aria-hidden /> Pare-brise commandé
+            <PackageCheck className="size-3" aria-hidden /> Commande cochée (CRM)
           </span>
         )}
         <span className="mt-0.5 flex items-center gap-1 text-[11px] opacity-80">
@@ -1006,7 +1008,8 @@ function AppointmentDetailSheet({
           </div>
 
           {appointment.type === 'intervention' && (
-            <div className="rounded-xl border border-border p-3 text-sm">
+            <div className="rounded-xl border border-border bg-muted/30 p-3 text-sm">
+              <h3 className="mb-2 font-semibold text-foreground">Préparation de l’intervention</h3>
               <div className="flex items-center gap-2">
                 {peutCocherCommande && ['scheduled', 'confirmed'].includes(appointment.status) ? (
                   <>
@@ -1016,20 +1019,21 @@ function AppointmentDetailSheet({
                       disabled={commandeEnCours}
                       onCheckedChange={(checked) => onCommandeChange(checked === true)}
                     />
-                    <Label htmlFor="planning-vitrage-commande">Pare-brise commandé</Label>
+                    <Label htmlFor="planning-vitrage-commande">{commandeLabel(appointment.glass_ordered)}</Label>
                   </>
                 ) : (
                   <>
                     <PackageCheck className="size-4" aria-hidden />
-                    <span>{appointment.glass_ordered ? 'Pare-brise commandé' : 'Commande non renseignée'}</span>
+                    <span>{commandeLabel(appointment.glass_ordered)}</span>
                   </>
                 )}
               </div>
               {peutCocherCommande && ['scheduled', 'confirmed'].includes(appointment.status) && (
                 <p className="mt-1.5 text-xs text-muted-foreground">
-                  La commerciale et les techniciens sont informés dans le CRM.
+                  Cochez quand la commande a été passée. Cette case ne confirme pas sa réception.
                 </p>
               )}
+              {open && <InterventionReadiness appointment={appointment} />}
             </div>
           )}
 

@@ -3,9 +3,11 @@ import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronRight, Phone, FileText, User,
-  Car, AlertTriangle, Check, Clock, Loader2, PhoneMissed, MessageSquare,
+  Car, AlertTriangle, Clock, PhoneMissed, MessageSquare,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FicheOverlay, ActionMobile } from '@/features/fiche/fiche-overlay';
@@ -59,6 +61,9 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
       ? valeur as OngletDossier
       : null;
   }, [location.search]);
+  const [reportOuvert, setReportOuvert] = useState(false);
+  const [dateReport, setDateReport] = useState('');
+  useEffect(() => setReportOuvert(false), [leadId]);
   const [onglet, setOnglet] = useState<OngletDossier>(() => ongletDemande ?? 'apercu');
 
   // Une notification de dépôt ouvre directement les pièces reçues. Sans ce
@@ -153,6 +158,9 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
       queryClient.invalidateQueries({ queryKey: ['leads'] });
       queryClient.invalidateQueries({ queryKey: ['relances'] });
       queryClient.invalidateQueries({ queryKey: ['relances-compteurs'] });
+      queryClient.invalidateQueries({ queryKey: ['commercial-control'] });
+      queryClient.invalidateQueries({ queryKey: ['accueil-commercial'] });
+      queryClient.invalidateQueries({ queryKey: ['commercial-pilotage'] });
       await queryClient.invalidateQueries({ queryKey: ['lead', leadId] });
     },
     onError: (e: Error) => toast.error(messageErreurBase(e.message)),
@@ -273,6 +281,9 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
       queryClient.invalidateQueries({ queryKey: ['leads'] });
       queryClient.invalidateQueries({ queryKey: ['relances'] });
       queryClient.invalidateQueries({ queryKey: ['relances-compteurs'] });
+      queryClient.invalidateQueries({ queryKey: ['commercial-control'] });
+      queryClient.invalidateQueries({ queryKey: ['accueil-commercial'] });
+      queryClient.invalidateQueries({ queryKey: ['commercial-pilotage'] });
       toast.success('Sans réponse — rappel programmé selon la cadence NRP');
     },
     onError: (e: Error) => toast.error(messageErreurBase(e.message)),
@@ -305,27 +316,22 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
     onoffDocuments.open({ leadId: lead.id, name: leadName(lead), phone: lead.phone, kind: 'request' });
   };
 
-  const reporterRelance = () => {
+  const saisirDateReport = () => {
     const demain = new Date();
     demain.setDate(demain.getDate() + 1);
     demain.setHours(9, 0, 0, 0);
-    majLead.mutate({ next_action_at: demain.toISOString() }, {
-      onSuccess: () => {
-        toast.success('Reporté à demain');
-        if (suivant) allerVers(suivant); else fermer();
-      },
-    });
+    setDateReport(new Date(demain.getTime() - demain.getTimezoneOffset()*60000).toISOString().slice(0,16));
+    setReportOuvert(true);
   };
 
-  const terminerRelance = () => {
-    const demain = new Date();
-    demain.setDate(demain.getDate() + 1);
-    demain.setHours(9, 0, 0, 0);
-    majLead.mutate({ next_action_at: demain.toISOString() }, {
+  const reporterRelance = () => {
+    const date = new Date(dateReport);
+    if (brouillon.estModifie || majLead.isPending || !Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) return;
+    majLead.mutate({next_action_at: date.toISOString()}, {
       onSuccess: () => {
-        toast.success(`${lead ? leadName(lead) : 'Dossier'} traité`);
-        if (suivant) allerVers(suivant);
-        else fermer();
+        setReportOuvert(false);
+        toast.success('Relance du lead reportée');
+        if (suivant) allerVers(suivant); else fermer();
       },
     });
   };
@@ -410,15 +416,12 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
   ) : etat.mode === 'relance' ? (
     <div className="flex flex-wrap items-center justify-end gap-2">
       <Button size="sm" variant="outline" className="rounded-full"
-        disabled={majLead.isPending} onClick={reporterRelance}>
-        <Clock className="mr-1.5 h-3.5 w-3.5" />Reporter
+        disabled={majLead.isPending} onClick={saisirDateReport}>
+        <Clock className="mr-1.5 h-3.5 w-3.5" />Reporter la relance du lead
       </Button>
-      <Button size="sm" className="rounded-full"
-        disabled={majLead.isPending} onClick={terminerRelance}>
-        {majLead.isPending
-          ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-          : <Check className="mr-1.5 h-3.5 w-3.5" />}
-        Terminer la relance
+      <Button size="sm" className="rounded-full" disabled={majLead.isPending}
+        onClick={() => {setOnglet('apercu'); setTimeout(() => document.getElementById('dossier-taches')?.scrollIntoView({block:'start'}), 0);}}>
+        Voir les tâches à traiter
       </Button>
       {suivant && (
         <Button size="sm" variant="ghost" className="rounded-full"
@@ -454,6 +457,7 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
       }
     >
       <div className="mb-4">
+        {etat.mode === 'relance' && <p className="mb-2 text-xs text-muted-foreground">Qualifiez l’étape réelle du dossier ci-dessous. Reporter ne signifie pas terminer.</p>}
         <LeadPipeline
           key={lead.id}
           statut={lead.status}
@@ -477,6 +481,14 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
         onVoirDocuments={() => setOnglet('documents')}
       />
 
+      <Dialog open={reportOuvert} onOpenChange={v => { if (!majLead.isPending) setReportOuvert(v); }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Reporter la relance du lead</DialogTitle><DialogDescription>Cette action reporte la date de suivi du lead. Elle ne marque aucune tâche ni intervention comme terminée, et ne modifie pas le statut.</DialogDescription></DialogHeader>
+          <Input type="datetime-local" aria-label="Date et heure du report (heure locale)" value={dateReport} onChange={e => setDateReport(e.target.value)} />
+          <DialogFooter><Button variant="outline" disabled={majLead.isPending} onClick={() => setReportOuvert(false)}>Annuler</Button>
+            <Button disabled={majLead.isPending || brouillon.estModifie || !(Date.parse(dateReport) > Date.now())} onClick={reporterRelance}>Confirmer le report</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       {onoffDocuments.dialog}
       <AlertDialog open={fermetureDemandee} onOpenChange={setFermetureDemandee}>
         <AlertDialogContent className="sm:rounded-2xl">

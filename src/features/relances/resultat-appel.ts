@@ -107,10 +107,10 @@ export function resultatParCle(cle: CleResultat): Resultat {
 /** Délais proposés pour « à rappeler plus tard ». */
 export const DELAIS_RAPPEL: { label: string; heures: number }[] = [
   { label: 'Dans 1 h', heures: 1 },
-  { label: 'Cet après-midi', heures: 4 },
-  { label: 'Demain', heures: 24 },
+  { label: 'Dans 4 h', heures: 4 },
+  { label: 'Dans 24 h', heures: 24 },
   { label: 'Dans 3 jours', heures: 72 },
-  { label: 'La semaine prochaine', heures: 168 },
+  { label: 'Dans 7 jours', heures: 168 },
 ];
 
 export function dansNHeures(heures: number, depuis: Date = new Date()): string {

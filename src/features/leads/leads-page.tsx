@@ -170,6 +170,18 @@ export function LeadsPage() {
   // travail : c'est tout l'interet de les avoir sorties.
   const [voirArchives, setVoirArchives] = useState(false);
   const [voirAArchiver, setVoirAArchiver] = useState(false);
+  useEffect(() => {
+    const etat = location.state as { rechercheDossier?: string } | null;
+    if (typeof etat?.rechercheDossier !== 'string') return;
+    setSearchInput(etat.rechercheDossier);
+    setSearch(etat.rechercheDossier);
+    setSourceFilter('all');
+    setStatusFilter('all');
+    setAdvisorFilter('all');
+    setVoirArchives(false);
+    setVoirAArchiver(false);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.pathname, location.state, navigate]);
   const [selectionArchives, setSelectionArchives] = useState<Set<string>>(new Set());
   const [selectionLeads, setSelectionLeads] = useState<Set<string>>(new Set());
   const [statutLot, setStatutLot] = useState<LeadStatus | ''>('');
@@ -498,7 +510,8 @@ export function LeadsPage() {
         <div className="order-first relative w-full min-w-0 min-[1400px]:order-none min-[1400px]:min-w-[200px] min-[1400px]:flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder="Nom, téléphone, email, ville..."
+            aria-label="Rechercher un lead"
+            placeholder="Nom, téléphone, plaque, réf. Onify…"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             className="rounded-lg pl-9"

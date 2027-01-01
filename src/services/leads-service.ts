@@ -3,6 +3,7 @@
 import { supabase } from '@/lib/supabase';
 import type { Lead, LeadStatus } from '@/types';
 import { getWorkspaceId } from '@/services/workspace';
+import { leadSearchFilter } from '@/features/leads/lead-search';
 import { isAcquisitionSource } from '@/features/leads/acquisition-source';
 
 export async function fetchLeads(params: {
@@ -42,8 +43,9 @@ export async function fetchLeads(params: {
     }
 
     if (params.search) {
-      const s = params.search.trim();
-      query = query.or(`first_name.ilike.%${s}%,last_name.ilike.%${s}%,phone.ilike.%${s}%,email.ilike.%${s}%,address.ilike.%${s}%,postal_code.ilike.%${s}%,city.ilike.%${s}%,intervention_address.ilike.%${s}%,intervention_postal_code.ilike.%${s}%,intervention_city.ilike.%${s}%,vehicle_registration.ilike.%${s}%,onify_reference.ilike.%${s}%`);
+      const filter = leadSearchFilter(params.search);
+      if (filter) query = query.or(filter);
+      else if (params.search.trim()) return [];
     }
     if (params.source?.startsWith('acquisition:')) {
       const channel = params.source.slice('acquisition:'.length);
@@ -129,6 +131,14 @@ export async function updateLead(id: string, updates: Partial<Lead>): Promise<{ 
     if (updates.status && data.status !== updates.status) {
       return { error: 'Cette étape n’a pas été appliquée. Actualisez la fiche avant de réessayer.' };
     }
+    return { error: null };
+  }
+  if (!updates.status && 'next_action_at' in updates) {
+    const { data, error } = await requete.select('next_action_at').maybeSingle();
+    if (error) return { error: error.message };
+    const attendu = updates.next_action_at ? Date.parse(updates.next_action_at) : null;
+    const reel = data?.next_action_at ? Date.parse(data.next_action_at) : null;
+    if (!data || attendu !== reel) return { error: 'Le report n’a pas été confirmé. Actualisez le dossier.' };
     return { error: null };
   }
   if (!updates.status) {

@@ -24,6 +24,7 @@ export interface Intervention {
   debut: string;
   fin: string;
   statut: AppointmentStatus;
+  glass_ordered?: boolean | null;
 
   adresse: string | null;
   ville: string | null;
@@ -52,6 +53,7 @@ interface LigneJointe {
   start_time: string;
   end_time: string;
   status: AppointmentStatus;
+  glass_ordered?: boolean | null;
   address: string | null;
   citycode: string | null;
   latitude: number | null;
@@ -104,7 +106,7 @@ export async function fetchInterventions(params: {
   const { data, error } = await supabase
     .from('appointments')
     .select(
-      `id, lead_id, contact_id, assigned_user_id, title, start_time, end_time, status,
+      `id, lead_id, contact_id, assigned_user_id, title, start_time, end_time, status, glass_ordered,
        address, citycode, latitude, longitude, geo_precision,
        vehicle_make, vehicle_model, vehicle_registration,
        leads(first_name, last_name, phone, vehicle_registration, vehicle_make, vehicle_model, city, postal_code,
@@ -136,6 +138,7 @@ export async function fetchInterventions(params: {
       debut: r.start_time,
       fin: r.end_time,
       statut: r.status,
+      glass_ordered: r.glass_ordered,
 
       adresse: r.address,
       ville: r.leads?.intervention_city?.trim()

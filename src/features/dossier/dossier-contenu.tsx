@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import {
-  formatDateTime, profileName, LIBELLE_VITRAGE, sourceLabels,
+  formatDateTime, profileName, LIBELLE_VITRAGE, sourceLabels, commercialActionForStatus, statusLabels,
 } from '@/features/leads/lead-shared';
 import { fetchCommunications, fetchNotes, createNote } from '@/services/activity-service';
 import { communicationDetail } from '@/features/communications/onoff-detail';
@@ -20,7 +20,7 @@ import { OnoffRecording } from '@/features/communications/onoff-recording';
 import { fetchTasks } from '@/services/planning-service';
 import { fetchInterventionsDuContact, analyserDoublon } from '@/services/leads-service';
 import { fetchOnifyGlassCaseByLeadId } from '@/services/cases-service';
-import type { Communication, Lead, Note, Profile } from '@/types';
+import type { Communication, Lead, Note, Profile, Task } from '@/types';
 import type { AnalyseDoublon } from '@/services/leads-service';
 import { ONGLETS, type OngletDossier } from './dossier-constants';
 import { StatusBadge } from '@/features/leads/status-badge';
@@ -33,6 +33,7 @@ import { BonRemiseCadeauDialog } from './gift-voucher-dialog';
 import { RendezVousFichePanel } from './rendez-vous-fiche-panel';
 import { LeadOverviewSummary } from './lead-overview-summary';
 import { OnifyLeadEnrichment } from './onify-glass-handoff';
+import { nextDossierAction } from './next-action';
 import { LeadTasksPanel } from '@/features/tasks/lead-tasks-panel';
 
 interface EvenementTimeline {
@@ -101,7 +102,7 @@ export function DossierContenu({
     queryKey: ['lead-notes', lead.id],
     queryFn: () => fetchNotes({ leadId: lead.id }),
   });
-  const { data: taches } = useQuery({
+  const { data: taches, isLoading: chargeTaches, isError: erreurTaches } = useQuery({
     queryKey: ['lead-tasks', lead.id],
     queryFn: () => fetchTasks({ leadId: lead.id }),
   });
@@ -242,6 +243,7 @@ export function DossierContenu({
     <>
       <div className="space-y-4">
         {doublon && doublon.type !== 'aucun' && <BandeauDoublon analyse={doublon} />}
+        <ProchaineAction lead={lead} tasks={taches ?? []} loading={chargeTaches} error={erreurTaches} onVoirDocuments={onVoirDocuments} />
         <section aria-label="Notes du dossier" className="min-w-0 rounded-xl border border-primary/25 bg-card p-3 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -304,7 +306,6 @@ export function DossierContenu({
               </>
             ) : <p className="mt-2 text-sm text-muted-foreground">Aucune note sur ce dossier.</p>}
         </section>
-        <ProchaineAction lead={lead} onVoirDocuments={onVoirDocuments} />
         <LeadOverviewSummary
           lead={lead}
           onifyCase={onifyCase}
@@ -317,7 +318,7 @@ export function DossierContenu({
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(17rem,2fr)]">
-      <div className="min-w-0 space-y-6">
+      <div id="dossier-taches" className="min-w-0 space-y-6">
         <LeadTasksPanel
           lead={lead}
           profiles={profiles}
@@ -432,26 +433,30 @@ function BandeauDoublon({ analyse }: { analyse: AnalyseDoublon }) {
   );
 }
 
-function ProchaineAction({ lead, onVoirDocuments }: { lead: Lead; onVoirDocuments: () => void }) {
-  const quand = lead.next_action_at ? new Date(lead.next_action_at) : null;
-  const enRetard = quand ? quand < new Date() : false;
+function ProchaineAction({ lead, tasks, loading, error, onVoirDocuments }: { lead: Lead; tasks: Task[]; loading: boolean; error: boolean; onVoirDocuments: () => void }) {
+  const action = nextDossierAction(lead, tasks);
+  const enRetard = action ? Date.parse(action.at) < Date.now() : false;
   const attendDocuments = lead.status === 'documents_requested';
+  const terminee = Boolean(lead.archived_at || ['lost','converted'].includes(lead.status));
 
   return (
     <div className={cn(
-      'flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2.5 sm:px-4',
-      enRetard ? 'border-urgent/30 bg-urgent-soft' : 'border-primary/20 bg-primary/5',
+      'flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3 py-3 sm:px-4',
+      enRetard && !terminee ? 'border-urgent/30 bg-urgent-soft' : 'border-primary/20 bg-primary/5',
     )}>
       <div className="min-w-0">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">À faire</p>
-        <p className={cn('mt-0.5 text-sm font-medium', enRetard ? 'text-urgent' : 'text-foreground')}>
-          {attendDocuments ? 'Vérifier les documents du client'
-            : quand ? `${enRetard ? 'Relance en retard depuis le' : 'Relance prévue le'} ${formatDateTime(lead.next_action_at)}`
-            : 'Aucune action datée'}
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Prochaine action · {statusLabels[lead.status] ?? lead.status}</p>
+        <p className={cn('mt-1 text-base font-semibold', enRetard && !terminee ? 'text-urgent' : 'text-foreground')}>
+          {terminee ? 'Dossier sorti du suivi commercial' : loading || error ? 'Échéances à vérifier' : action?.label ?? commercialActionForStatus(lead.status)}
         </p>
-        {attendDocuments && quand && <p className="text-xs text-muted-foreground">Relance : {formatDateTime(lead.next_action_at)}</p>}
+        {loading || error ? <p className="text-xs text-muted-foreground">{error ? 'Tâches indisponibles, actualisez la fiche.' : 'Lecture des tâches…'}</p>
+          : action && !terminee ? <p className="text-xs text-muted-foreground">{enRetard ? 'En retard depuis le' : 'Prévue le'} {formatDateTime(action.at)} · {action.source === 'task' ? 'Tâche programmée' : 'Relance du lead'}</p>
+          : !terminee && <p className="text-xs text-muted-foreground">Aucune action commerciale datée enregistrée.</p>}
       </div>
-      {attendDocuments && <Button type="button" size="sm" variant="outline" onClick={onVoirDocuments}>Voir les documents</Button>}
+      {!terminee && <div className="flex flex-wrap gap-2">
+        {attendDocuments && <Button type="button" size="sm" variant="outline" onClick={onVoirDocuments}>Voir les documents</Button>}
+        <Button type="button" size="sm" variant="outline" onClick={() => document.getElementById('dossier-taches')?.scrollIntoView({block:'start'})}>Voir les rappels / programmer</Button>
+      </div>}
     </div>
   );
 }

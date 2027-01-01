@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { lienItineraire } from '@/services/adresse-service';
 import { LIBELLE_STATUT_RDV, PASTILLE_STATUT_RDV } from '@/features/calendar/statut-rendez-vous';
 import type { Intervention } from '@/services/interventions-service';
+import { commandeLabel, receptionLabel } from '@/features/calendar/readiness-status';
 import { InterventionWeather } from './intervention-weather';
 
 export interface InterventionCarteListeProps {
@@ -126,6 +127,12 @@ export function InterventionCarteListe({
             </span>
           )}
 
+          {!terminee && !annulee && (
+            <span className="mt-2 block rounded-lg bg-muted/50 px-2 py-1.5 text-[11px] leading-relaxed text-muted-foreground">
+              <span className="block font-medium text-foreground">{commandeLabel(i.glass_ordered)}</span>
+              <span className="block">{receptionLabel} · Accord : voir fiche</span>
+            </span>
+          )}
           {!terminee && !annulee && (
             <InterventionWeather
               compact

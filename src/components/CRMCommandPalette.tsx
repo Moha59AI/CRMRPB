@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, BellRing, LayoutDashboard, UserRoundPlus } from 'lucide-react';
 import type { NavSection } from '@/config/navigation';
@@ -35,6 +35,8 @@ export function CRMCommandPalette({
   onNavigateExternal,
 }: CRMCommandPaletteProps) {
   const navigate = useNavigate();
+  const [recherche, setRecherche] = useState('');
+  useEffect(() => { if (!open) setRecherche(''); }, [open]);
 
   useEffect(() => {
     const ouvrirAuClavier = (event: KeyboardEvent) => {
@@ -64,7 +66,17 @@ export function CRMCommandPalette({
 
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
-      <CommandInput placeholder="Rechercher un module ou une action…" />
+      <CommandInput value={recherche} onValueChange={setRecherche} placeholder="Rechercher un module ou une action…" />
+      {cheminsDisponibles.has('/leads') && (
+        <div className="border-b border-border p-3">
+          <button type="button" className="w-full rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-left text-sm font-semibold text-primary"
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
+            onClick={() => ouvrir('/leads', { rechercheDossier: recherche.trim().slice(0, 120) })}>
+            Rechercher {recherche.trim() ? 'ce dossier' : 'un dossier'}
+            <span className="block text-xs font-normal text-muted-foreground">Nom, téléphone, immatriculation, référence — ouvre la recherche Leads</span>
+          </button>
+        </div>
+      )}
       <CommandList className="max-h-[min(30rem,70dvh)] p-2">
         <CommandEmpty>Aucun module ne correspond à cette recherche.</CommandEmpty>
 

@@ -71,6 +71,8 @@ export function DialogueResultatAppel({
 
   const valider = useCallback((avecSmsNrp = false) => {
     if (!choisi) return;
+    const date = datePersonnalisee ? new Date(datePersonnalisee) : null;
+    if (choisi.demandeDelai && date && (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now())) return;
     onValider({
       cle: choisi.cle,
       prochaineAction: choisi.demandeDelai
@@ -90,7 +92,7 @@ export function DialogueResultatAppel({
     if (!ouvert) return;
 
     const auClavier = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || (e.target instanceof HTMLElement && e.target.closest('input,textarea,select,[contenteditable=true]'))) return;
 
       const rang = Number(e.key);
       if (rang >= 1 && rang <= RESULTATS.length) {
@@ -102,6 +104,7 @@ export function DialogueResultatAppel({
         return;
       }
 
+      if (e.key === 'Enter' && e.target instanceof HTMLElement && e.target.closest('button')) return;
       if (e.key === 'Enter' && choisi && !enCours) {
         e.preventDefault();
         e.stopPropagation();
@@ -188,7 +191,7 @@ export function DialogueResultatAppel({
                   key={d.heures}
                   type="button"
                   size="sm"
-                  variant={heures === d.heures ? 'default' : 'outline'}
+                  variant={!datePersonnalisee && heures === d.heures ? 'default' : 'outline'}
                   className="h-7 rounded-full text-xs"
                   onClick={() => { setHeures(d.heures); setDatePersonnalisee(''); }}
                 >
@@ -263,7 +266,7 @@ export function DialogueResultatAppel({
           ) : (
             <Button
               type="button" className="rounded-full"
-              disabled={!choisi || enCours}
+              disabled={!choisi || enCours || Boolean(choisi.demandeDelai && datePersonnalisee && !(Date.parse(datePersonnalisee) > Date.now()))}
               onClick={() => valider(false)}
             >
               {enCours && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}

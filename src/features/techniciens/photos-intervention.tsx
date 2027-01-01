@@ -6,6 +6,7 @@ import { useAuth } from '@/features/auth/auth-context';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
+import { evidenceLabel } from '@/features/calendar/readiness-status';
 import { LIBELLE_STATUT_RDV } from '@/features/calendar/statut-rendez-vous';
 import type { AppointmentStatus, Profile } from '@/types';
 import {
@@ -161,6 +162,14 @@ function PhotoControls({ appointment, actor, compact = false }: { appointment: P
       : 'Consultation uniquement pour ce rendez-vous.'}</p>}
     {photos.isPending && <p role="status" className="text-xs text-muted-foreground">Chargement des photos…</p>}
     {photos.isError && <p role="alert" className="text-xs text-urgent">Impossible de vérifier les photos enregistrées. <Button type="button" variant="link" size="sm" onClick={() => void photos.refetch()}>Réessayer</Button></p>}
+    <div className="rounded-xl border border-border bg-muted/30 p-3">
+      <h4 className="mb-2 text-sm font-semibold">Suivi des preuves du rendez-vous</h4>
+      {kinds.map(kind => <div key={kind} className="flex items-start justify-between gap-2 py-1 text-xs">
+        <span className="text-muted-foreground">Photo {labelKind[kind].toLowerCase()}</span>
+        <span className="text-right font-medium">{evidenceLabel(photos.data?.filter(photo => photo.kind === kind).length, photos.isError)}</span>
+      </div>)}
+      <p className="mt-1 text-xs text-muted-foreground">Enregistrement CRM uniquement ; ni indexation Onify ni kilométrage numérique confirmés.</p>
+    </div>
     <div className={cn("grid min-w-0 gap-3", !compact && "sm:grid-cols-2 xl:grid-cols-3")}>
       {kinds.map(kind => <PhotoGroup key={kind} kind={kind} items={photos.isError ? undefined : photos.data?.filter(photo => photo.kind === kind)}
         photoError={photos.isError} canUpload={canUpload} busy={!!sending}
