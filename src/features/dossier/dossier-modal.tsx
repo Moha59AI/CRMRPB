@@ -3,7 +3,7 @@ import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ChevronRight, Phone, FileText, User,
-  Car, AlertTriangle, Clock, PhoneMissed, MessageSquare,
+  AlertTriangle, Clock, PhoneMissed, MessageSquare,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -13,7 +13,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { FicheOverlay, ActionMobile } from '@/features/fiche/fiche-overlay';
 import { LeadPipeline } from '@/features/leads/lead-pipeline';
 import { StatusBadge } from '@/features/leads/status-badge';
-import { LIBELLE_VITRAGE, leadName, vehicleLabel } from '@/features/leads/lead-shared';
+import { LIBELLE_VITRAGE, leadName } from '@/features/leads/lead-shared';
+import { LeadVehicleIdentity } from '@/features/leads/lead-vehicle-identity';
 import { fetchLeadById, updateLead } from '@/services/leads-service';
 import { useBrouillon, useAvertirSiModifie } from '@/hooks/use-brouillon';
 import { messageErreurBase } from '@/lib/erreurs';
@@ -358,6 +359,8 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
         <StatusBadge status={lead.status} />
       </div>
 
+      <LeadVehicleIdentity lead={lead} showIcon className="mt-2 flex text-sm font-medium text-foreground/75" />
+
       {/* Ce qu'il faut savoir avant de decrocher, sans defiler. */}
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
         {lead.phone && (
@@ -365,9 +368,6 @@ export function DossierModal({ pleinePage }: DossierModalProps) {
              className="font-medium text-primary tabular hover:underline">
             {lead.phone}
           </a>
-        )}
-        {(lead.vehicle_make || lead.vehicle_model) && (
-          <span className="flex items-center gap-1"><Car className="h-3.5 w-3.5" />{vehicleLabel(lead)}</span>
         )}
         {lead.glass_type && (
           <span className="font-medium text-foreground">{LIBELLE_VITRAGE[lead.glass_type]}</span>

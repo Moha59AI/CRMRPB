@@ -59,11 +59,12 @@ import {
   commercialActionForStatus, commercialExitStages, commercialFunnelStages, commercialStageForStatus,
   commercialStatusLabel, leadStatusFilterOptions, leadStatusesForFilter,
   leadStageForStatus, statusSelectOptions, sourceSelectOptions, profileName,
-  formatDate, leadName, vehicleLabel, vitrageLabel, LIBELLE_VITRAGE,
+  formatDate, leadName, vitrageLabel, LIBELLE_VITRAGE,
 } from './lead-shared';
 import { leadStageColorStyle, leadStatusColorStyle } from './lead-color-settings';
 import { StatusBadge } from './status-badge';
 import { SourceBadge } from './source-badge';
+import { LeadVehicleIdentity } from './lead-vehicle-identity';
 import { LeadReferrerField } from './lead-referrer-field';
 import { acquisitionSources, acquisitionSourceOptions, isAcquisitionSource } from './acquisition-source';
 import { BulkLeadActions } from './bulk-lead-actions';
@@ -985,11 +986,9 @@ export function ListeMobile({
     <div className="h-full overflow-y-auto overscroll-contain bg-card">
       <ul className="divide-y divide-border">
         {leads.map((lead) => {
-          const vehicule = vehicleLabel(lead);
           const contexte = [
             lead.phone,
             lead.city,
-            vehicule === '—' ? null : vehicule,
             vitrageLabel(lead),
           ].filter(Boolean).join(' · ');
 
@@ -1023,6 +1022,8 @@ export function ListeMobile({
                     className="max-w-[8rem] shrink-0 truncate px-1.5 py-0 text-[9px]"
                   />
                 </span>
+
+                <LeadVehicleIdentity lead={lead} className="mt-1 flex text-xs font-medium text-foreground/75" />
 
                 <span className="mt-1 flex min-w-0 items-center gap-1.5 overflow-hidden">
                   <SourceBadge source={lead.source} acquisition={lead.acquisition_source}
@@ -1117,7 +1118,7 @@ function LeadsTable({
             <TableHead className="text-xs">Nom</TableHead>
         <TableHead className="text-xs">Téléphone</TableHead>
         <TableHead className="text-xs">Ville</TableHead>
-        <TableHead className="text-xs">Véhicule</TableHead>
+        <TableHead className="text-xs">Véhicule / plaque</TableHead>
         <TableHead className="text-xs">Vitrage</TableHead>
         <TableHead className="text-xs">Cadeau</TableHead>
         <TableHead className="text-xs">Source</TableHead>
@@ -1170,8 +1171,8 @@ function LeadsTable({
             <TableCell className="truncate whitespace-nowrap text-sm text-foreground/75" title={lead.city ?? undefined}>
               {lead.city || '—'}
             </TableCell>
-            <TableCell className="truncate whitespace-nowrap text-sm text-foreground/75" title={vehicleLabel(lead)}>
-              {vehicleLabel(lead)}
+            <TableCell className="text-sm text-foreground/75">
+              <LeadVehicleIdentity lead={lead} placeholder />
             </TableCell>
             <TableCell className="whitespace-nowrap text-sm text-foreground/75">
               <span className={cn(!lead.glass_type && 'italic text-muted-foreground/70')}>
@@ -1388,8 +1389,6 @@ export function KanbanCard({
   onDragEnd: () => void;
   onClick: () => void;
 }) {
-  const vehicule = lead.vehicle_make || lead.vehicle_model ? vehicleLabel(lead) : null;
-
   return (
     <div
       draggable
@@ -1438,6 +1437,8 @@ export function KanbanCard({
         <BadgeAttente lead={lead} compact />
       </div>
 
+      <LeadVehicleIdentity lead={lead} className="mt-2 flex text-xs font-medium text-foreground/75" />
+
       {/* Les coordonnees tenaient sur quatre lignes grises identiques. Une
           seule ligne, des separateurs, et l'oeil ne relit plus la meme
           chose quatre fois. */}
@@ -1464,11 +1465,6 @@ export function KanbanCard({
         >
           {vitrageLabel(lead)}
         </span>
-        {vehicule && (
-          <span className="truncate rounded-full border border-border bg-surface px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-            {vehicule}
-          </span>
-        )}
       </div>
 
       <div className="mt-2.5 flex items-center gap-1.5 border-t border-border pt-2 text-[11px]">
@@ -1526,8 +1522,9 @@ export function CompactList({
               >
                 {initialesLead(lead)}
               </span>
-              <span className="w-[190px] shrink-0 truncate text-sm font-semibold text-foreground">
-                {leadName(lead)}
+              <span className="flex w-[190px] shrink-0 flex-col gap-1">
+                <span className="truncate text-sm font-semibold text-foreground">{leadName(lead)}</span>
+                <LeadVehicleIdentity lead={lead} className="text-xs text-foreground/75" />
               </span>
               <span className="w-[120px] shrink-0 truncate text-xs tabular-nums text-muted-foreground">
                 {lead.phone || '—'}
