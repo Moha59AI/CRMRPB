@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle, ArrowDownRight, ArrowUpRight, CalendarClock, CalendarDays, ChevronDown, ChevronLeft, ChevronRight,
   CheckCircle2, CircleDollarSign, Download, FileCheck2, Gift, Landmark,
@@ -22,6 +22,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { cn } from '@/lib/utils';
 import type { Invoice, OnifyCreditNote } from '@/types';
 import { AccountingConsolidatedSection } from './accounting-consolidated-section';
+import { TiimeFinancePanel } from './tiime-finance-panel';
 import { fetchFinancialDashboardData, type FinancialDashboardData } from './financial-dashboard-service';
 
 import { calendarDaysBetween, calendarKey, calendarUnitForPeriod, displayCalendarDate, financialCalendarDate, financialPeriodTitle, inFinancialRange, navigateFinancialPeriod, periodLabels, periodRange, validCustomPeriod, type DateRange, type FinanceCalendarUnit, type FinancialPeriod, type FinancialSelection } from './financial-period';
@@ -77,12 +78,13 @@ const integer = new Intl.NumberFormat('fr-FR');
 const AUTO_REFRESH_MS = 30_000;
 
 const chartConfig = {
-  facture: { label: 'Facturé', color: 'hsl(var(--primary))' },
-  encaisse: { label: 'Encaissé', color: 'hsl(var(--done))' },
+  facture: { label: 'Facturé définitif', color: 'hsl(var(--primary))' },
+  encaisse: { label: 'Règlements CRM datés', color: 'hsl(var(--done))' },
   avoirs: { label: 'Avoirs', color: 'hsl(var(--urgent))' },
 } satisfies ChartConfig;
 
 export function FinancialDashboardPage() {
+  const queryClient = useQueryClient();
   const [selection, setSelection] = useState<FinancialSelection>({ period: 'month' });
   const [unit, setUnit] = useState<FinanceCalendarUnit>('month');
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -130,7 +132,7 @@ export function FinancialDashboardPage() {
             <Button variant="outline" aria-label="Exporter" className="rounded-xl px-3" onClick={() => view && exportFinancialCsv(view)} disabled={!view}>
               <Download className="h-4 w-4 sm:mr-2" /><span className="hidden sm:inline">Exporter</span>
             </Button>
-            <Button variant="outline" size="icon" className="rounded-xl" onClick={() => void refetch()} disabled={isFetching} aria-label="Actualiser">
+            <Button variant="outline" size="icon" className="rounded-xl" onClick={() => { void refetch(); void queryClient.invalidateQueries({ queryKey: ['financial-tiime-periods'] }); }} disabled={isFetching} aria-label="Actualiser">
               <RefreshCw className={cn('h-4 w-4', isFetching && 'animate-spin')} />
             </Button>
           </div>
@@ -229,7 +231,7 @@ function DashboardContent({ view, tab, invoiceFilter, setInvoiceFilter, showOver
           <Card className="min-w-0 rounded-2xl p-3 sm:p-5">
             <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground sm:text-sm"><Landmark className="h-4 w-4 shrink-0" />Encaissé connu</p>
             <p className="mt-3 break-words text-xl font-bold tracking-tight tabular-nums sm:text-3xl">{euro.format(totals.collected)}</p>
-            <p className="mt-2 text-xs leading-5 text-muted-foreground">Règlements synchronisés des factures de la période</p>
+            <p className="mt-2 text-xs leading-5 text-muted-foreground">Règlements synchronisés des factures définitives de la période</p>
             <Progress value={Math.max(0, Math.min(100, collectionRate))} className="mt-4 h-2" />
             <div className="mt-2 flex flex-wrap justify-between gap-1 text-[11px] text-muted-foreground"><span>Recouvrement</span><b>{formatPercent(collectionRate)}</b></div>
           </Card>
@@ -242,7 +244,7 @@ function DashboardContent({ view, tab, invoiceFilter, setInvoiceFilter, showOver
           </Card>
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <MetricCard icon={Receipt} label="Factures" value={integer.format(totals.invoiceCount)} detail="Hors annulations" trend={variation(totals.invoiceCount, previous?.invoiceCount)} />
+          <MetricCard icon={Receipt} label="Factures" value={integer.format(totals.invoiceCount)} detail="Hors brouillons et annulations" trend={variation(totals.invoiceCount, previous?.invoiceCount)} />
           <MetricCard icon={Scale} label="Panier moyen facturé" value={euro.format(safeDivide(totals.billed, totals.invoiceCount))} detail="TTC / facture brute" trend={variation(safeDivide(totals.billed, totals.invoiceCount), previous ? safeDivide(previous.billed, previous.invoiceCount) : undefined)} />
           <MetricCard icon={CircleDollarSign} label="TVA facturée" value={euro.format(totals.vat)} detail="Avant avoirs et déclaration fiscale" />
           <MetricCard icon={TrendingUp} label={totals.creditUnknownCount ? 'Marge brute provisoire HT' : 'Marge brute HT'} value={euro.format(totals.margin)} detail="CA net HT moins achats fournisseurs" trend={variation(totals.margin, previous?.margin)} tone={totals.margin >= 0 ? 'success' : 'danger'} />
@@ -284,12 +286,13 @@ function DashboardContent({ view, tab, invoiceFilter, setInvoiceFilter, showOver
 
       {(tab === 'summary' || tab === 'cash') && <section className="space-y-3">
         <SectionHeading title="Activité & trésorerie" detail="Période sélectionnée" />
+        <TiimeFinancePanel mode="bank" range={view.range} />
       <div className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
         <Card className="rounded-2xl border border-border p-4 sm:p-5">
           <div className="mb-4 flex items-start justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold">Facturation et encaissements</h2>
-              <p className="mt-1 text-xs text-muted-foreground">Factures, encaissements rattachés et avoirs sur la période</p>
+              <p className="mt-1 text-xs text-muted-foreground">Factures définitives, règlements CRM datés et avoirs sur la période</p>
             </div>
             <CircleDollarSign className="h-4 w-4 text-primary" />
           </div>
@@ -304,8 +307,8 @@ function DashboardContent({ view, tab, invoiceFilter, setInvoiceFilter, showOver
               <Line dataKey="encaisse" type="monotone" stroke="var(--color-encaisse)" strokeWidth={2.5} dot={false} animationDuration={900} />
             </ComposedChart>
           </ChartContainer>
-          <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-muted-foreground"><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-primary" /> Facturé</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-done" /> Encaissé connu</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-urgent" /> Avoirs</span></div>
-          <p className="mt-3 text-[11px] text-muted-foreground">Pour les factures Onify sans date de règlement détaillée, l'encaissement est rattaché à la date de facture.</p>
+          <div className="mt-2 flex flex-wrap gap-3 text-[11px] text-muted-foreground"><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-primary" /> Facturé</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-done" /> Règlements CRM datés</span><span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-urgent" /> Avoirs</span></div>
+          <p className="mt-3 text-[11px] text-muted-foreground">Les règlements sans date connue restent visibles dans les totaux de factures mais ne sont pas imputés à une date inventée. Ce graphique n’est pas un relevé bancaire.</p>
         </Card>
 
         <Card className="rounded-2xl border border-border p-4 sm:p-5">
@@ -326,11 +329,12 @@ function DashboardContent({ view, tab, invoiceFilter, setInvoiceFilter, showOver
 
         <div className="grid gap-3 sm:grid-cols-2">
           <ForecastCard forecast={forecast} total={totals.outstanding} />
-          <BreakdownCard icon={Landmark} title="Origine des règlements" description="Moyens de paiement détaillés et montants consolidés" rows={paymentMethods} empty="Les règlements sont consolidés dans les factures Onify, sans détail de moyen de paiement." />
+          <BreakdownCard icon={Landmark} title="Origine des règlements" description="Moyens de règlement des factures définitives émises pendant la période (CRM, toutes dates)" rows={paymentMethods} empty="Les règlements sont consolidés dans les factures Onify, sans détail de moyen de paiement." />
         </div>
       </section>}
       {(tab === 'summary' || tab === 'profit') && <section className="space-y-3">
         <SectionHeading title="Rentabilité" detail="HT · coûts séparés" />
+        <TiimeFinancePanel mode="charges" range={view.range} />
         <div className="grid gap-3 lg:grid-cols-2">
           <FinancialStatementCard totals={totals} />
           <Card className="rounded-2xl border-border p-4 sm:p-5">
@@ -339,7 +343,7 @@ function DashboardContent({ view, tab, invoiceFilter, setInvoiceFilter, showOver
             <div className="mt-5 space-y-4">
               <StatementRow label="Coût cadeaux enregistré" value={totals.gifts} tone="danger" />
               <StatementRow label="Achats fournisseurs TTC" value={totals.supplierPurchasesTtc} />
-              <p className="rounded-xl bg-muted/50 p-3 text-xs leading-5 text-muted-foreground">Publicité, média buyer, paie, loyer et autres dépenses : pas de total fiable sur cette période dans cette vue. Les cadeaux ne sont pas déduits une deuxième fois tant que leur rapprochement avec les avoirs n’est pas établi.</p>
+              <p className="rounded-xl bg-muted/50 p-3 text-xs leading-5 text-muted-foreground">Les charges Tiime sont présentées séparément. Les achats de vitrage, flux bancaires, cadeaux et avoirs ne sont pas déduits une deuxième fois sans rapprochement établi.</p>
               <p className="rounded-xl bg-accent p-3 text-sm font-semibold text-accent-foreground">Résultat net : non calculable avec les données disponibles.</p>
             </div>
           </Card>
@@ -348,7 +352,7 @@ function DashboardContent({ view, tab, invoiceFilter, setInvoiceFilter, showOver
         <Scale className="h-4 w-4 text-primary" />
         <AlertTitle>{totals.creditUnknownCount ? 'Marge brute provisoire calculée sur les données connues' : 'Marge brute calculée à partir des données réelles'}</AlertTitle>
         <AlertDescription>
-          CA net HT connu moins achats fournisseurs HT. Ce montant n’est pas le bénéfice net : salaires, loyer, publicité, frais bancaires, impôts et autres charges restent à déduire.
+          CA net HT connu moins achats fournisseurs HT. Ce montant n’est pas le bénéfice net : les charges Tiime, les variations de stock et autres corrections comptables ne sont pas encore rapprochées pour un résultat net fiable.
         </AlertDescription>
       </Alert>
 
@@ -391,7 +395,7 @@ function DashboardContent({ view, tab, invoiceFilter, setInvoiceFilter, showOver
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1">
           <MetricCard icon={WalletCards} label="Délai d’encaissement estimé" value={`${integer.format(Math.round(estimatedDso))} jours`} detail="Calculé uniquement sur les règlements synchronisés" tone={estimatedDso > 45 ? 'danger' : 'neutral'} />
           <MetricCard icon={ShoppingCart} label="Achats fournisseurs" value={euro.format(totals.supplierPurchasesHt)} detail={`${euro.format(totals.supplierProvisionalHt)} engagés sur BL · ${euro.format(totals.supplierFinalHt)} finalisés`} />
-          <MetricCard icon={Gift} label="Coût cadeaux" value={euro.format(totals.gifts)} detail={totals.draftCredits ? `${integer.format(totals.draftCredits)} avoir(s) en brouillon exclus` : 'Avoirs brouillons exclus'} />
+          <MetricCard icon={Gift} label="Coût cadeaux" value={euro.format(totals.gifts)} detail={totals.draftCredits ? `${integer.format(totals.draftCredits)} avoir(s) non définitif(s) exclus` : 'Avoirs brouillons exclus'} />
         </div>
       </div>
 
@@ -437,9 +441,9 @@ function InvoiceList({ rows, filter, setFilter }: { rows: ReturnType<typeof buil
   const filtered = rows.filter(({ invoice }) => {
     switch (filter) {
       case 'overdue': return isOverdue(invoice, now);
-      case 'open': return invoice.status !== 'draft' && outstandingAmount(invoice) > 0;
+      case 'open': return isDefinitiveInvoice(invoice) && outstandingAmount(invoice) > 0;
       case 'paid': return invoice.status === 'paid' && hasCompletePaymentData(invoice);
-      case 'unknown': return invoice.status !== 'cancelled' && !hasCompletePaymentData(invoice);
+      case 'unknown': return isDefinitiveInvoice(invoice) && !hasCompletePaymentData(invoice);
       case 'draft': return invoice.status === 'draft';
       case 'cancelled': return invoice.status === 'cancelled';
       default: return true;
@@ -456,17 +460,17 @@ function InvoiceList({ rows, filter, setFilter }: { rows: ReturnType<typeof buil
       </Select>
     </div>
     {filtered.length === 0 ? <p className="p-6 text-center text-sm text-muted-foreground">Aucune facture pour ce filtre.</p> : <>
-      <div className="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,0.65fr)_minmax(0,0.85fr)_repeat(3,minmax(0,0.8fr))] gap-3 bg-muted/50 px-4 py-2 text-xs font-medium text-muted-foreground lg:grid"><span>Facture / Client</span><span>Date</span><span>Statut CRM / banque</span><span className="text-right">Facturé TTC</span><span className="text-right">Encaissé connu</span><span className="text-right">Reste dû connu</span></div>
+      <div className="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,0.65fr)_minmax(0,0.85fr)_repeat(3,minmax(0,0.8fr))] gap-3 bg-muted/50 px-4 py-2 text-xs font-medium text-muted-foreground lg:grid"><span>Facture / Client</span><span>Date</span><span>Statut CRM / banque</span><span className="text-right">Montant TTC</span><span className="text-right">Encaissé connu</span><span className="text-right">Reste dû connu</span></div>
       <div className="divide-y divide-border">{filtered.slice(0, limit).map(({ invoice, contactName }) => {
-        const status = invoiceDisplayStatus(invoice, now); const known = hasCompletePaymentData(invoice);
+        const status = invoiceDisplayStatus(invoice, now); const known = isDefinitiveInvoice(invoice) && hasCompletePaymentData(invoice);
         return <div key={invoice.id} className="grid min-w-0 grid-cols-2 items-start gap-2 p-4 text-sm lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.65fr)_minmax(0,0.85fr)_repeat(3,minmax(0,0.8fr))] lg:items-center lg:gap-3">
           <div className="min-w-0"><p className="break-words font-semibold">{invoice.invoice_number}</p><p className="break-words text-xs text-muted-foreground">{contactName}</p></div>
           <span className="text-right text-xs text-muted-foreground lg:text-left">{formatDate(invoice.issue_date)}</span>
           <div className="col-span-2 space-y-1 lg:col-span-1"><Badge variant="secondary" className={cn('max-w-full whitespace-normal rounded-md text-[10px]', status.tone)}>{status.label}</Badge>{invoice.status !== 'draft' && invoice.status !== 'cancelled' && <p className="text-[11px] leading-snug text-muted-foreground">Crédit bancaire non vérifié</p>}</div>
           <div className="col-span-2 grid grid-cols-3 gap-2 text-xs lg:contents">
-            <div className="min-w-0 lg:text-right"><p className="text-muted-foreground lg:hidden">Facturé TTC</p><p className="mt-1 break-words font-semibold tabular-nums lg:mt-0">{euro.format(numeric(invoice.amount_ttc))}</p></div>
-            <div className="min-w-0 lg:text-right"><p className="text-muted-foreground lg:hidden">Encaissé</p><p className="mt-1 break-words font-semibold tabular-nums lg:mt-0">{known ? euro.format(numeric(invoice.amount_paid)) : 'Non sync.'}</p></div>
-            <div className="min-w-0 lg:text-right"><p className="text-muted-foreground lg:hidden">Reste dû</p><p className="mt-1 break-words font-semibold tabular-nums lg:mt-0">{known ? euro.format(outstandingAmount(invoice)) : 'Non sync.'}</p></div>
+            <div className="min-w-0 lg:text-right"><p className="text-muted-foreground lg:hidden">{isDefinitiveInvoice(invoice) ? "Facturé TTC" : "Montant hors CA"}</p><p className="mt-1 break-words font-semibold tabular-nums lg:mt-0">{euro.format(numeric(invoice.amount_ttc))}</p></div>
+            <div className="min-w-0 lg:text-right"><p className="text-muted-foreground lg:hidden">Encaissé</p><p className="mt-1 break-words font-semibold tabular-nums lg:mt-0">{known ? euro.format(numeric(invoice.amount_paid)) : isDefinitiveInvoice(invoice) ? 'Non sync.' : 'Hors CA'}</p></div>
+            <div className="min-w-0 lg:text-right"><p className="text-muted-foreground lg:hidden">Reste dû</p><p className="mt-1 break-words font-semibold tabular-nums lg:mt-0">{known ? euro.format(outstandingAmount(invoice)) : isDefinitiveInvoice(invoice) ? 'Non sync.' : 'Hors CA'}</p></div>
           </div>
         </div>;
       })}</div>
@@ -536,7 +540,7 @@ function InvoiceStatusCard({ statuses, total }: { statuses: ReturnType<typeof bu
               <span className="text-muted-foreground">{status.label} <span className="text-[10px]">({status.count})</span></span>
               <span className="font-medium tabular-nums">{euro.format(status.amount)}</span>
             </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className={cn('h-full rounded-full', status.color)} style={{ width: `${Math.min(100, ratio(status.amount, total))}%` }} /></div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className={cn('h-full rounded-full', status.color)} style={{ width: `${['draft', 'cancelled'].includes(status.id) ? 0 : Math.min(100, ratio(status.amount, total))}%` }} /></div>
           </div>
         ))}
       </div>
@@ -712,10 +716,13 @@ function buildView(data: FinancialDashboardData, selection: FinancialSelection) 
   const range = periodRange(selection, now);
   const invoices = data.invoices.filter((item) => inFinancialRange(item.issue_date, range.start, range.end));
   const credits = data.credits.filter((item) => inFinancialRange(item.issue_date ?? item.created_at, range.start, range.end));
+  const periodInvoiceIds = new Set(invoices.filter(isDefinitiveInvoice).map((invoice) => invoice.id));
   const quotes = data.quotes.filter((item) => inFinancialRange(item.created_at, range.start, range.end));
   const gifts = data.gifts.filter((item) => inFinancialRange(item.given_at ?? item.created_at, range.start, range.end));
-  const payments = data.payments.filter((item) => inFinancialRange(item.payment_date, range.start, range.end));
-  const invoicesWithDetailedPayments = new Set(data.payments.map((payment) => payment.invoice_id).filter((id): id is string => Boolean(id)));
+  const definitiveInvoiceIds = new Set(data.invoices.filter(isDefinitiveInvoice).map((item) => item.id));
+  const eligiblePayments = data.payments.filter((item) => !item.invoice_id || definitiveInvoiceIds.has(item.invoice_id));
+  const payments = eligiblePayments.filter((item) => inFinancialRange(item.payment_date, range.start, range.end));
+  const invoicesWithDetailedPayments = new Set(eligiblePayments.map((payment) => payment.invoice_id).filter((id): id is string => Boolean(id)));
   const supplierExpenses = data.supplierExpenses.filter((item) => inFinancialRange(item.invoice_date, range.start, range.end));
   const totals = calculateTotals(invoices, credits, quotes, gifts, supplierExpenses);
 
@@ -744,7 +751,7 @@ function buildView(data: FinancialDashboardData, selection: FinancialSelection) 
     .sort((a, b) => b.daysLate - a.daysLate || outstandingAmount(b.invoice) - outstandingAmount(a.invoice))
     .slice(0, 8);
 
-  const firstInvoiceDate = earliestCalendarDate(invoices.map((invoice) => invoice.issue_date));
+  const firstInvoiceDate = earliestCalendarDate(invoices.filter(isDefinitiveInvoice).map((invoice) => invoice.issue_date));
   const coverageStart = range.start && firstInvoiceDate
     ? new Date(Math.max(range.start.getTime(), firstInvoiceDate.getTime()))
     : range.start ?? firstInvoiceDate ?? financialCalendarDate(now)!;
@@ -756,7 +763,7 @@ function buildView(data: FinancialDashboardData, selection: FinancialSelection) 
     totals,
     previous,
     timeline: buildTimeline(
-      invoices,
+      data.invoices.filter(isDefinitiveInvoice),
       credits,
       payments,
       invoicesWithDetailedPayments,
@@ -772,7 +779,7 @@ function buildView(data: FinancialDashboardData, selection: FinancialSelection) 
     forecast: buildForecast(invoices, now),
     statuses: buildStatuses(invoices),
     topCustomers: buildTopCustomers(invoices, credits, contacts),
-    paymentMethods: buildPaymentMethods(invoices, payments, invoicesWithDetailedPayments),
+    paymentMethods: buildPaymentMethods(invoices.filter(isDefinitiveInvoice), eligiblePayments.filter((item) => item.invoice_id && periodInvoiceIds.has(item.invoice_id)), invoicesWithDetailedPayments),
     insurerExposure: buildInsurerExposure(invoices, data),
     invoiceSources: buildInvoiceSources(invoices),
     quality: buildQuality(invoices, supplierExpenses, data.profitability),
@@ -787,11 +794,11 @@ function calculateTotals(
   gifts: FinancialDashboardData['gifts'],
   supplierExpenses: FinancialDashboardData['supplierExpenses'],
 ): FinancialTotals {
-  const activeInvoices = invoices.filter((invoice) => invoice.status !== 'cancelled');
+  const activeInvoices = invoices.filter(isDefinitiveInvoice);
   const paymentTrackedInvoices = activeInvoices.filter(hasCompletePaymentData);
   const paymentUnknownInvoices = activeInvoices.filter((invoice) => !hasCompletePaymentData(invoice));
   const creditUnknownInvoices = activeInvoices.filter((invoice) => invoice.credit_data_complete === false);
-  const activeCredits = credits.filter((credit) => !String(credit.status ?? '').toLocaleLowerCase('fr-FR').includes('brouillon'));
+  const activeCredits = credits.filter(isDefinitiveCredit);
   const billed = sum(activeInvoices.map((invoice) => numeric(invoice.amount_ttc)));
   const amountHt = sum(activeInvoices.map((invoice) => numeric(invoice.amount_ht)));
   const creditAmount = sum(activeCredits.map((credit) => numeric(credit.amount_ttc)));
@@ -860,8 +867,9 @@ function buildTimeline(
   now: Date,
 ): TimelinePoint[] {
   const start = range.start ?? earliestCalendarDate([
-    ...invoices.map((item) => item.issue_date),
-    ...credits.map((item) => item.issue_date ?? item.created_at),
+    ...invoices.filter(isDefinitiveInvoice).map((item) => item.issue_date),
+    ...invoices.filter(isDefinitiveInvoice).map((item) => item.payment_date),
+    ...credits.filter(isDefinitiveCredit).map((item) => item.issue_date ?? item.created_at),
     ...payments.map((item) => item.payment_date),
   ]) ?? new Date(Date.UTC(financialCalendarDate(now)!.getUTCFullYear(), 0, 1));
   const monthly = period === 'all' || calendarDaysBetween(start, range.end) > 62;
@@ -876,17 +884,20 @@ function buildTimeline(
     else cursor.setUTCDate(cursor.getUTCDate() + 1);
     guard++;
   }
-  for (const invoice of invoices.filter((item) => item.status !== 'cancelled')) {
-    const date = financialCalendarDate(invoice.issue_date);
-    if (!date) continue;
-    const point = points.get(monthly ? monthKey(date) : dayKey(date));
-    if (!point) continue;
-    point.facture += numeric(invoice.amount_ttc);
-    // Un paiement detaille donne la vraie date d'encaissement. Pour les
-    // factures Onify qui n'en ont pas, le montant paye reste rattache a la
-    // date de facture afin de ne pas disparaitre du graphique.
-    if (hasCompletePaymentData(invoice) && !invoicesWithDetailedPayments.has(invoice.id)) {
-      point.encaisse += numeric(invoice.amount_paid);
+  for (const invoice of invoices.filter(isDefinitiveInvoice)) {
+    if (inFinancialRange(invoice.issue_date, range.start, range.end)) {
+      const date = financialCalendarDate(invoice.issue_date)!;
+      const point = points.get(monthly ? monthKey(date) : dayKey(date));
+      if (point) point.facture += numeric(invoice.amount_ttc);
+    }
+    // A CRM date is not a bank proof. Do not invent dates for undated or
+    // partially documented consolidated payments, and avoid double counting.
+    if (invoice.status === 'paid' && hasCompletePaymentData(invoice) &&
+        !invoicesWithDetailedPayments.has(invoice.id) &&
+        inFinancialRange(invoice.payment_date, range.start, range.end)) {
+      const date = financialCalendarDate(invoice.payment_date)!;
+      const point = points.get(monthly ? monthKey(date) : dayKey(date));
+      if (point) point.encaisse += numeric(invoice.amount_paid);
     }
   }
   for (const payment of payments) {
@@ -895,7 +906,7 @@ function buildTimeline(
     const point = points.get(monthly ? monthKey(date) : dayKey(date));
     if (point) point.encaisse += numeric(payment.amount);
   }
-  for (const credit of credits.filter((item) => !String(item.status ?? '').toLocaleLowerCase('fr-FR').includes('brouillon'))) {
+  for (const credit of credits.filter(isDefinitiveCredit)) {
     const date = financialCalendarDate(credit.issue_date ?? credit.created_at);
     if (!date) continue;
     const point = points.get(monthly ? monthKey(date) : dayKey(date));
@@ -906,7 +917,7 @@ function buildTimeline(
 
 function buildAging(invoices: Invoice[], now: Date) {
   const result = { upcoming: 0, days30: 0, days60: 0, over60: 0 };
-  for (const invoice of invoices.filter((item) => item.status !== 'cancelled')) {
+  for (const invoice of invoices.filter(isDefinitiveInvoice)) {
     const amount = outstandingAmount(invoice);
     if (amount <= 0) continue;
     const due = validDate(invoice.due_date);
@@ -923,7 +934,7 @@ function buildAging(invoices: Invoice[], now: Date) {
 
 function buildForecast(invoices: Invoice[], now: Date) {
   const result = { overdue: 0, days7: 0, days30: 0, later: 0, noDueDate: 0 };
-  for (const invoice of invoices.filter((item) => item.status !== 'cancelled')) {
+  for (const invoice of invoices.filter(isDefinitiveInvoice)) {
     const amount = outstandingAmount(invoice);
     if (amount <= 0) continue;
     const due = validDate(invoice.due_date);
@@ -945,9 +956,10 @@ function buildStatuses(invoices: Invoice[]) {
     { status: 'partial', label: 'Partiellement payées', color: 'bg-due' },
     { status: 'sent', label: 'Envoyées', color: 'bg-primary' },
     { status: 'overdue', label: 'En retard', color: 'bg-urgent' },
-    { status: 'draft', label: 'Brouillons', color: 'bg-muted-foreground' },
+    { status: 'draft', label: 'Brouillons (hors CA)', color: 'bg-muted-foreground' },
+    { status: 'cancelled', label: 'Annulées (hors CA)', color: 'bg-muted-foreground' },
   ];
-  const paymentUnknown = invoices.filter((invoice) => invoice.status !== 'cancelled' && !hasCompletePaymentData(invoice));
+  const paymentUnknown = invoices.filter((invoice) => isDefinitiveInvoice(invoice) && !hasCompletePaymentData(invoice));
   return [
     {
       id: 'payment-unknown',
@@ -957,7 +969,7 @@ function buildStatuses(invoices: Invoice[]) {
       amount: sum(paymentUnknown.map((invoice) => numeric(invoice.amount_ttc))),
     },
     ...definitions.map((definition) => {
-      const rows = invoices.filter((invoice) => hasCompletePaymentData(invoice) && invoice.status === definition.status);
+      const rows = invoices.filter((invoice) => invoice.status === definition.status && (!isDefinitiveInvoice(invoice) || hasCompletePaymentData(invoice)));
       return {
         id: definition.status,
         label: definition.label,
@@ -975,7 +987,7 @@ function buildTopCustomers(
   contacts: Map<string, string>,
 ) {
   const rows = new Map<string, { id: string; name: string; count: number; revenue: number; collected: number; outstanding: number }>();
-  for (const invoice of invoices.filter((item) => item.status !== 'cancelled')) {
+  for (const invoice of invoices.filter(isDefinitiveInvoice)) {
     const id = invoice.contact_id ?? '__unassigned';
     const row = rows.get(id) ?? {
       id,
@@ -988,7 +1000,7 @@ function buildTopCustomers(
     row.outstanding += outstandingAmount(invoice);
     rows.set(id, row);
   }
-  for (const credit of credits.filter((item) => !String(item.status ?? '').toLocaleLowerCase('fr-FR').includes('brouillon'))) {
+  for (const credit of credits.filter(isDefinitiveCredit)) {
     const id = credit.contact_id ?? '__unassigned';
     const row = rows.get(id);
     if (row) row.revenue -= numeric(credit.amount_ttc);
@@ -1029,7 +1041,7 @@ function buildInvoiceSources(invoices: Invoice[]) {
     reseau_glass: 'Réseau Glass',
   };
   const grouped = new Map<string, { id: string; label: string; amount: number; count: number }>();
-  for (const invoice of invoices.filter((item) => item.status !== 'cancelled')) {
+  for (const invoice of invoices.filter(isDefinitiveInvoice)) {
     const id = invoice.source_system ?? (invoice.onify_invoice_id ? 'onify' : 'crm');
     const row = grouped.get(id) ?? { id, label: labels[id] ?? id, amount: 0, count: 0 };
     row.amount += numeric(invoice.amount_ttc);
@@ -1045,7 +1057,7 @@ function buildInsurerExposure(invoices: Invoice[], data: FinancialDashboardData)
   const caseInsurers = new Map(data.cases.map((item) => [item.id, item.insurer_id]));
   const insurerNames = new Map(data.insurers.map((item) => [item.id, item.name]));
   const grouped = new Map<string, { id: string; label: string; amount: number; count: number }>();
-  for (const invoice of invoices.filter((item) => item.status !== 'cancelled' && numeric(item.insurance_amount) > 0)) {
+  for (const invoice of invoices.filter((item) => isDefinitiveInvoice(item) && numeric(item.insurance_amount) > 0)) {
     const insurerId = invoice.case_id ? caseInsurers.get(invoice.case_id) ?? '__unknown' : '__unknown';
     const row = grouped.get(insurerId) ?? {
       id: insurerId,
@@ -1068,14 +1080,14 @@ function buildQuality(
   supplierExpenses: FinancialDashboardData['supplierExpenses'],
   profitability: FinancialDashboardData['profitability'],
 ) {
-  const active = invoices.filter((invoice) => invoice.status !== 'cancelled');
+  const active = invoices.filter(isDefinitiveInvoice);
   const quality = [
     { label: 'Factures sans client', count: active.filter((invoice) => !invoice.contact_id).length },
     { label: 'Factures aux règlements non synchronisés', count: active.filter((invoice) => !hasCompletePaymentData(invoice)).length },
     { label: 'Factures aux avoirs non rapprochés', count: active.filter((invoice) => invoice.credit_data_complete === false).length },
     { label: 'Restes dus sans échéance', count: active.filter((invoice) => outstandingAmount(invoice) > 0 && !invoice.due_date).length },
     { label: 'Achats fournisseurs sans détail', count: supplierExpenses.filter((expense) => expense.items.length === 0).length },
-    { label: 'Factures encore en brouillon', count: active.filter((invoice) => invoice.status === 'draft').length },
+    { label: 'Factures encore en brouillon', count: invoices.filter((invoice) => invoice.status === 'draft').length },
   ];
   if (profitability.length > 0) {
     const knownCosts = new Set(profitability.filter((item) => item.supplier_cost_known).map((item) => item.invoice_id));
@@ -1088,18 +1100,19 @@ function buildQuality(
 }
 
 function exportFinancialCsv(view: ReturnType<typeof buildView>) {
-  const header = ['Facture', 'Source', 'Date', 'Client', 'Statut', 'Montant HT', 'TVA', 'Montant TTC', 'Encaissé', 'Reste dû', 'Marge estimée'];
+  const header = ['Facture', 'Source', 'Date', 'Client', 'Statut', 'Inclus dans le CA', 'Montant HT', 'TVA', 'Montant TTC', 'Encaissé', 'Reste dû', 'Marge estimée'];
   const rows = view.invoiceRows.map(({ invoice, contactName }) => [
     invoice.invoice_number,
     invoice.source_system ?? (invoice.onify_invoice_id ? 'onify' : 'crm'),
     formatDate(invoice.issue_date),
     contactName,
     invoice.status,
+    isDefinitiveInvoice(invoice) ? 'Oui' : 'Non',
     numeric(invoice.amount_ht),
     Math.max(0, numeric(invoice.amount_ttc) - numeric(invoice.amount_ht)),
     numeric(invoice.amount_ttc),
-    hasCompletePaymentData(invoice) ? numeric(invoice.amount_paid) : 'Non synchronisé',
-    hasCompletePaymentData(invoice) ? outstandingAmount(invoice) : 'Non synchronisé',
+    !isDefinitiveInvoice(invoice) ? 'Hors CA' : hasCompletePaymentData(invoice) ? numeric(invoice.amount_paid) : 'Non synchronisé',
+    !isDefinitiveInvoice(invoice) ? 'Hors CA' : hasCompletePaymentData(invoice) ? outstandingAmount(invoice) : 'Non synchronisé',
     numeric(invoice.estimated_margin),
   ]);
   const csv = `\uFEFF${[header, ...rows].map((row) => row.map(csvCell).join(';')).join('\n')}`;
@@ -1115,13 +1128,23 @@ function csvCell(value: unknown): string {
   return `"${String(value ?? '').replace(/"/g, '""')}"`;
 }
 
+function isDefinitiveInvoice(invoice: Invoice): boolean {
+  return ['sent', 'paid', 'partial', 'overdue'].includes(invoice.status);
+}
+
+function isDefinitiveCredit(credit: OnifyCreditNote): boolean {
+  const status = String(credit.status ?? '').trim().toLocaleLowerCase('fr-FR');
+  if (!status || status.includes('brouillon') || status.includes('draft') || status.includes('annul') || status.includes('cancel')) return false;
+  return true;
+}
+
 function outstandingAmount(invoice: Invoice): number {
   // Une source sans detail de paiement contribue au CA facture, mais ne doit
   // jamais etre transformee artificiellement en impaye.
   if (!hasCompletePaymentData(invoice)) return 0;
   // Le statut metier est prioritaire : certaines anciennes factures Onify
   // payees conservent un reliquat technique qui ne doit pas devenir un impaye.
-  if (invoice.status === 'paid' || invoice.status === 'cancelled') return 0;
+  if (invoice.status === 'paid' || !isDefinitiveInvoice(invoice)) return 0;
   const stored = numeric(invoice.remaining_amount);
   if (stored > 0) return stored;
   return Math.max(0, numeric(invoice.amount_ttc) - numeric(invoice.amount_paid));
@@ -1132,7 +1155,7 @@ function hasCompletePaymentData(invoice: Invoice): boolean {
 }
 
 function isOverdue(invoice: Invoice, now: Date): boolean {
-  if (invoice.status === 'paid' || invoice.status === 'cancelled' || outstandingAmount(invoice) <= 0) return false;
+  if (invoice.status === 'paid' || !isDefinitiveInvoice(invoice) || outstandingAmount(invoice) <= 0) return false;
   const due = validDate(invoice.due_date);
   return invoice.status === 'overdue' || Boolean(due && due < now);
 }
