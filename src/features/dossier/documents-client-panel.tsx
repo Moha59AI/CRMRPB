@@ -15,6 +15,7 @@ import {
   clientDocumentFiles, createClientDocumentRequest, fetchClientDocumentRequests,
 } from '@/services/client-documents-service';
 import type { Lead } from '@/types';
+import { GiftReceiptStaffPanel } from '@/features/gift-receipts/gift-receipts';
 import { ClaimDeclarationStaffPanel } from '@/features/claim-declarations/claim-declarations';
 import { StaffDocumentIndexer } from './staff-document-indexer';
 import { LeadStaffQuotes } from './lead-staff-quotes';
@@ -98,6 +99,7 @@ export function DocumentsClientPanel({ lead }: { lead: Lead }) {
   return (
     <div className="mx-auto max-w-3xl space-y-4">
       {onoffDocuments.dialog}
+      <GiftReceiptStaffPanel leadId={lead.id} />
       <ClaimDeclarationStaffPanel key={lead.id} leadId={lead.id} />
       <section className="rounded-xl border border-border bg-card p-4 sm:p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">

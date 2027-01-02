@@ -31,7 +31,7 @@ async function download(body: Record<string,unknown>) {
   window.setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
 
-function SigningPad({strokes,onChange,disabled}:{strokes:Points;onChange:(s:Points)=>void;disabled:boolean}) {
+export function SigningPad({strokes,onChange,disabled}:{strokes:Points;onChange:(s:Points)=>void;disabled:boolean}) {
   const surface = useRef<HTMLDivElement>(null);
   const active = useRef<string|null>(null);
   const paths = useRef<Points>([]);

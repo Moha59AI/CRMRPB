@@ -113,3 +113,7 @@ verify_jwt = true
 # The scheduled worker consumes a single-use ticket issued by the database.
 [functions.onoff-recording-sync]
 verify_jwt = false
+
+# Private gift-receipt tokens authenticate client actions; staff JWT and workspace are checked in the function.
+[functions.gift-receipts]
+verify_jwt = false
