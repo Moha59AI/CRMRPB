@@ -46,11 +46,54 @@ export default function Page(){
  const video=useRef<HTMLVideoElement>(null),pc=useRef<RTCPeerConnection|null>(null),local=useRef<MediaStream|null>(null),remote=useRef<MediaStream|null>(null),ticket=useRef({room:"",key:"",role:"baby" as Role}),timer=useRef<ReturnType<typeof setTimeout> | undefined>(undefined),meter=useRef<ReturnType<typeof setTimeout> | undefined>(undefined),ctx=useRef<AudioContext|null>(null),alive=useRef(0),answered=useRef(false),connected=useRef(false);
  const epoch=useRef(1),since=useRef(0),retry=useRef(false),stopPoll=useRef<()=>void>(()=>{});
  const [soundBlocked,setSoundBlocked]=useState(false);
+ const [previewIssue,setPreviewIssue]=useState("");
+ const videoRecovery=useRef(false);
  const [ended,setEnded]=useState(false);
  useEffect(()=>()=>cleanup(true),[]);
  useEffect(()=>{if(phase!=="connected")return;const t=setInterval(()=>setElapsed(n=>n+1),1000);return()=>clearInterval(t)},[phase]);
- useEffect(()=>{const v=video.current;if(v){v.srcObject=role==="baby"?local.current:remote.current;if(v.srcObject)v.play().catch(()=>{})}},[role,phase,screen,remoteVideo]);
- function cleanup(send=true){alive.current++;setEnded(false);stopPoll.current();retry.current=false;epoch.current=1;since.current=0;setSoundBlocked(false);clearTimeout(timer.current);clearInterval(meter.current);pc.current?.close();pc.current=null;local.current?.getTracks().forEach(t=>t.stop());local.current=null;remote.current=null;ctx.current?.close().catch(()=>{});ctx.current=null;setWake("pending");if(send&&ticket.current.room)request({action:"end",...ticket.current}).catch(()=>{});ticket.current={room:"",key:"",role:"baby"};answered.current=false;connected.current=false;}
+ // Do not repeatedly detach and reattach the same stream on a status change:
+ // Safari may stop presenting video when srcObject is reset unnecessarily.
+ function playPreview(s:MediaStream|null,baby:boolean){
+  const v=video.current;if(!v||!s)return;
+  if(v.srcObject!==s)v.srcObject=s;
+  v.playsInline=true;
+  if(baby)v.muted=true;
+  const same=()=>video.current===v&&v.srcObject===s;
+  const liveVideo=()=>s.getVideoTracks().some(track=>track.readyState==="live"&&!track.muted);
+  void v.play().then(()=>{
+   if(same()&&liveVideo()&&v.videoWidth>0)setPreviewIssue("");
+  }).catch(()=>{
+   if(same()){if(liveVideo())setPreviewIssue("Lecture vidéo suspendue. Appuie sur Réactiver l’image.");if(!baby)setSoundBlocked(true)}
+  });
+ }
+ useEffect(()=>{if(!videoRecovery.current)playPreview(role==="baby"?local.current:remote.current,role==="baby")},[role,phase,screen,remoteVideo]);
+ async function restartVideo(){
+  // Activated only by the person beside the baby phone. Keep its microphone
+  // and existing private signalling session intact; the video may pause briefly.
+  const previous=local.current,g=alive.current;
+  if(role!=="baby"||!camera||busy||videoRecovery.current||!previous)return;
+  videoRecovery.current=true;setBusy(true);setOnline(false);setPhase("lost");
+  setPreviewIssue("Reprise de la caméra en cours…");
+  setError("Image momentanément interrompue. Vérifie la chambre.");
+  const oldTracks=previous.getVideoTracks();
+  oldTracks.forEach(t=>t.stop()); // release the physical camera before asking iOS again
+  try{
+   const fresh=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:front?"user":"environment"}}});
+   if(g!==alive.current){fresh.getTracks().forEach(t=>t.stop());return}
+   const track=fresh.getVideoTracks()[0];
+   if(!track){fresh.getTracks().forEach(t=>t.stop());throw new Error("Aucune image disponible.")}
+   const next=new MediaStream([...previous.getAudioTracks(),track]);local.current=next;
+   const sender=pc.current?.getSenders().find(s=>s.track&&oldTracks.some(t=>t===s.track));
+   if(sender){try{await sender.replaceTrack(track)}catch{if(g===alive.current)retry.current=true}}
+   else retry.current=true;
+   if(g!==alive.current)return;
+   setPreviewIssue("Vérifie que l’image est bien visible sur les deux appareils.");
+   playPreview(next,true);
+  }catch(reason){
+   if(g===alive.current){const e=reason as Error;setPreviewIssue(e.name==="NotAllowedError"?"Autorise la caméra dans le navigateur, puis réessaie.":"Caméra indisponible. Ferme les autres applications utilisant la caméra puis réessaie.");setError("Image indisponible. Vérifie la chambre.")}
+  }finally{videoRecovery.current=false;if(g===alive.current)setBusy(false)}
+ }
+ function cleanup(send=true){alive.current++;videoRecovery.current=false;setPreviewIssue("");setEnded(false);stopPoll.current();retry.current=false;epoch.current=1;since.current=0;setSoundBlocked(false);clearTimeout(timer.current);clearInterval(meter.current);pc.current?.close();pc.current=null;local.current?.getTracks().forEach(t=>t.stop());local.current=null;remote.current=null;ctx.current?.close().catch(()=>{});ctx.current=null;setWake("pending");if(send&&ticket.current.room)request({action:"end",...ticket.current}).catch(()=>{});ticket.current={room:"",key:"",role:"baby"};answered.current=false;connected.current=false;}
  function reset(){cleanup();setNight(false);setGain(240);setContrast(112);setPhase("idle");setRole(null);setBusy(false);setError("");setLevel(0);setOnline(false);setElapsed(0);setDim(false);setMuted(false);setScreen(false);setRemoteVideo(false)}
  function meterStream(s:MediaStream){try{if(!s.getAudioTracks().length)return;const ac=new AudioContext();ctx.current=ac;const node=ac.createMediaStreamSource(s),a=ac.createAnalyser();a.fftSize=1024;node.connect(a);const data=new Uint8Array(a.fftSize);ac.resume().catch(()=>{});clearInterval(meter.current);meter.current=setInterval(()=>{a.getByteTimeDomainData(data);let sum=0;for(const x of data)sum+=(x-128)**2;setLevel(Math.min(100,Math.sqrt(sum/data.length)*8))},120)}catch{/* Option facultative indisponible sur ce navigateur. */}}
  function makePeer(generation:number){
@@ -68,7 +111,7 @@ export default function Page(){
    p.ontrack=e=>{
     if(!valid())return;
     stream.addTrack(e.track);setRemoteVideo(stream.getVideoTracks().length>0);
-    if(video.current){video.current.srcObject=stream;video.current.play().catch(()=>{if(valid())setSoundBlocked(true)})}
+    if(valid())playPreview(stream,false);
     if(e.track.kind==="audio"){ctx.current?.close().catch(()=>{});meterStream(stream)}
    }
   }
@@ -108,7 +151,7 @@ export default function Page(){
     if(!current())return;
     lastOK=Date.now();
     if(baby&&epoch.current!==j.epoch){epoch.current=j.epoch;retry.current=true}
-    if(baby&&j.peerOnline&&(j.restart||retry.current)){
+    if(baby&&mediaOk&&j.peerOnline&&(j.restart||retry.current)){
      setPhase("connecting");setOnline(false);
      retry.current=true;const sdp=await offerFor(g);if(!current())return;
      const r=await request({action:"renew",...ticket.current,epoch:epoch.current,sdp});
@@ -171,6 +214,7 @@ export default function Page(){
   void loop();
  }
  async function manualRetry(){
+  if(busy||videoRecovery.current)return;
   const g=alive.current;
   if(ticket.current.role==="baby"&&local.current?.getTracks().some(t=>t.readyState!=="live"||t.muted)){
    try{
@@ -178,7 +222,7 @@ export default function Page(){
     if(g!==alive.current){s.getTracks().forEach(t=>t.stop());return}
     const previous=local.current;local.current=s;
     previous?.getTracks().forEach(t=>t.stop());ctx.current?.close().catch(()=>{});meterStream(s);
-    if(video.current){video.current.srcObject=s;video.current.play().catch(()=>{})}
+    playPreview(s,true);
    }catch{setError("Capture indisponible. Vérifie les autorisations du micro et de la caméra.");return}
   }
   retry.current=true;setError("Nouvelle tentative de connexion…");
@@ -229,6 +273,11 @@ export default function Page(){
  {wake!=="unsupported"&&<button className="secondary" onClick={()=>awake.current?.retry()}>Réessayer</button>}</>}
  </div>
  <div className={"monitor "+(screen?"expanded":"")}><video style={{filter:night?"grayscale(1) brightness("+gain+"%) contrast("+contrast+"%)":"none"}} ref={video} muted={isBaby||muted} autoPlay playsInline className={(isBaby?camera:remoteVideo)?"":"hidden"}/>{!(isBaby?camera:remoteVideo)&&<div className="monitor-empty"><div className="monitor-orb"><Mic size={34}/></div><strong>{isBaby?"Surveillance audio":live?"Écoute audio":"En attente du flux"}</strong><small>{live?"Microphone connecté":"Le son sera transmis dès la connexion"}</small></div>}{isBaby&&camera&&<div className="live-tag">APERÇU LOCAL</div>}{!isBaby&&remoteVideo&&<button className="fullscreen" onClick={()=>setScreen(!screen)} aria-label="Agrandir"><Maximize size={20}/></button>}</div>
+ {(isBaby?camera:remoteVideo)&&<>
+ {previewIssue&&<p role="status" className="session-note">{previewIssue}</p>}
+ <button className="secondary" disabled={busy||ended} onClick={()=>playPreview(isBaby?local.current:remote.current,isBaby)}><Video size={18}/> Réactiver l’image</button>
+ {isBaby&&<button className="secondary" disabled={busy||ended} onClick={()=>void restartVideo()}><Radio size={18}/> {busy?"Reprise en cours…":"Relancer la caméra"}</button>}
+ </>}
  {(isBaby?camera:remoteVideo)&&<section className="night">
  <button className="setting" role="switch" aria-checked={night} onClick={()=>setNight(n=>!n)}>
  <span className="setting-icon"><Moon size={21}/></span><div><strong>Mode nuit</strong><small>{isBaby?"Aperçu sur ce téléphone":"Éclaircir la vidéo en noir et blanc"}</small></div>
@@ -244,7 +293,7 @@ export default function Page(){
  {isBaby&&phase==="waiting"&&<div className="pair"><b>Connexion du parent</b><p>Sur le second téléphone, ouvre le CRM avec ton compte, puis choisis Personnel → Babyphone → Téléphone parent.</p></div>}
  {!isBaby&&<div className="button-row"><button onClick={enableSound}><Volume2 size={18}/> Activer le son</button><button onClick={toggleAudio}>{muted?<VolumeX size={18}/>:<Volume2 size={18}/>} {muted?"Réactiver":"Couper le son"}</button></div>}
  {isBaby&&<button className="secondary" onClick={()=>setDim(!dim)}>{dim?<Sun size={18}/>:<Moon size={18}/>} {dim?"Éclaircir l’écran":"Assombrir l’écran"}</button>}
- {phase==="lost"&&!ended&&<button className="primary" onClick={manualRetry}>Relancer le flux</button>}
+ {phase==="lost"&&!ended&&<button className="primary" disabled={busy} onClick={manualRetry}>Relancer le flux</button>}
  <button className="stop" onClick={reset}>{isBaby?"Arrêter la surveillance":"Quitter l’écoute"}</button>
  <p className="session-note">Laisse Dodo au premier plan sur les deux appareils. Ne verrouille pas les écrans.</p>
  </>}
