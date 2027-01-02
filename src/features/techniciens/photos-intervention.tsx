@@ -8,6 +8,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { cn } from '@/lib/utils';
 import { evidenceLabel } from '@/features/calendar/readiness-status';
 import { LIBELLE_STATUT_RDV } from '@/features/calendar/statut-rendez-vous';
+import { PhotoSeriesButton } from './photo-series';
+import { uploadPhotoBatch, type PhotoBatchResult } from './photo-series-model';
 import type { AppointmentStatus, Profile } from '@/types';
 import {
   canReadPhotoAppointment, canUploadPhotoAppointment, listPhotoAppointments, listPilotPhotos, photoDossierAppointmentsKey,
@@ -100,30 +102,27 @@ function PhotoControls({ appointment, actor, compact = false }: { appointment: P
     refetchInterval: 10000,
   });
 
-  async function ajouter(files: File[], kind: PhotoKind) {
-    if (!files.length || lock.current || !canUpload) return;
+  async function ajouter(files: File[], kind: PhotoKind, onProgress?: (done: number, total: number) => void): Promise<PhotoBatchResult> {
+    if (!files.length) return { saved: 0, failed: [], errors: [] };
+    if (lock.current || !canUpload) return { saved: 0, failed: files, errors: ['Le rendez-vous ne permet pas cet envoi.'] };
     lock.current = true;
     setSending({ kind, done: 0, total: files.length });
     setMessage(null);
-    let ok = 0;
-    const errors: string[] = [];
     try {
-      // Sequential uploads avoid trying to decode several phone-sized images
-      // at once on an iPhone. The appointment is captured, never inferred.
-      for (let i = 0; i < files.length; i++) {
-        try {
-          await uploadInterventionPhoto({ appointmentId: appointment.id, expectedLeadId: appointment.lead_id, expectedCaseId: appointment.case_id, actor, kind, file: files[i] });
-          ok++;
-        } catch (error) {
-          errors.push(error instanceof Error ? error.message : 'Envoi non confirmé.');
-        }
-        if (active.current) setSending({ kind, done: i + 1, total: files.length });
-      }
+      // Keep exactly the same private upload and fresh appointment check for
+      // EVERY photo, whether captured in a series or selected from the gallery.
+      const result = await uploadPhotoBatch(files, file =>
+        uploadInterventionPhoto({ appointmentId: appointment.id, expectedLeadId: appointment.lead_id, expectedCaseId: appointment.case_id, actor, kind, file }),
+        (done, total) => {
+          if (active.current) setSending({ kind, done, total });
+          onProgress?.(done, total);
+        });
       if (active.current) {
-        setMessage({ text: errors.length
-          ? `${ok}/${files.length} photo(s) ${labelKind[kind].toLowerCase()} enregistrée(s). ${errors.length} échec(s) : ${[...new Set(errors)].join(' ')}`
-          : `${ok} photo(s) ${labelKind[kind].toLowerCase()} enregistrée(s) dans cette intervention.`, error: errors.length > 0 });
+        setMessage({ text: result.failed.length
+          ? `${result.saved}/${files.length} photo(s) ${labelKind[kind].toLowerCase()} enregistrée(s). ${result.failed.length} échec(s) : ${result.errors.join(' ')}`
+          : `${result.saved} photo(s) ${labelKind[kind].toLowerCase()} enregistrée(s) dans cette intervention.`, error: result.failed.length > 0 });
       }
+      return result;
     } finally {
       lock.current = false;
       if (active.current) setSending(null);
@@ -173,7 +172,7 @@ function PhotoControls({ appointment, actor, compact = false }: { appointment: P
     <div className={cn("grid min-w-0 gap-3", !compact && "sm:grid-cols-2 xl:grid-cols-3")}>
       {kinds.map(kind => <PhotoGroup key={kind} kind={kind} items={photos.isError ? undefined : photos.data?.filter(photo => photo.kind === kind)}
         photoError={photos.isError} canUpload={canUpload} busy={!!sending}
-        onFiles={files => void ajouter(files, kind)} openingId={openingId}
+        onFiles={(files, onProgress) => ajouter(files, kind, onProgress)} openingId={openingId}
         onOpen={photo => void ouvrir(photo, kind)} onDownload={photo => void ouvrir(photo, kind, true)} />)}
     </div>
     {sending && <p role="status" className="flex items-center gap-2 rounded-lg bg-muted p-2.5 text-xs"><Loader2 className="size-4 animate-spin" aria-hidden /> Envoi {labelKind[sending.kind].toLowerCase()} : {sending.done}/{sending.total}…</p>}
@@ -189,7 +188,7 @@ function PhotoControls({ appointment, actor, compact = false }: { appointment: P
 
 function PhotoGroup({ kind, items, photoError, canUpload, busy, onFiles, openingId, onOpen, onDownload }: {
   kind: PhotoKind; items?: Photo[]; photoError: boolean; canUpload: boolean; busy: boolean;
-  onFiles: (files: File[]) => void; openingId: string | null; onOpen: (photo: Photo) => void; onDownload: (photo: Photo) => void;
+  onFiles: (files: File[], onProgress?: (done: number, total: number) => void) => Promise<PhotoBatchResult>; openingId: string | null; onOpen: (photo: Photo) => void; onDownload: (photo: Photo) => void;
 }) {
   const camera = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
@@ -197,7 +196,7 @@ function PhotoGroup({ kind, items, photoError, canUpload, busy, onFiles, opening
   const changed = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
-    if (files.length) onFiles(files);
+    if (files.length) void onFiles(files);
   };
   return <div className="min-w-0 rounded-xl border border-border bg-muted/30 p-3">
     <div className="mb-2 flex items-center justify-between gap-2">
@@ -206,9 +205,11 @@ function PhotoGroup({ kind, items, photoError, canUpload, busy, onFiles, opening
     </div>
     {kind === 'kilometrage' && <p className="mb-2 text-xs text-muted-foreground">Photographie le compteur lisible. Le kilométrage saisi reste inchangé.</p>}
     {canUpload && <div className="space-y-2">
-      <input ref={camera} type="file" accept="image/*" capture="environment" hidden disabled={busy} aria-label={`Appareil photo ${label.toLowerCase()}`} onChange={changed} />
+      {kind === 'kilometrage' && <input ref={camera} type="file" accept="image/*" capture="environment" hidden disabled={busy} aria-label={`Appareil photo ${label.toLowerCase()}`} onChange={changed} />}
       <input ref={importRef} type="file" accept="image/*" multiple hidden disabled={busy} aria-label={`Importer photos ${label.toLowerCase()}`} onChange={changed} />
-      <Button type="button" className="min-h-11 w-full gap-2 rounded-lg" disabled={busy} onClick={() => camera.current?.click()}><Camera className="size-4 shrink-0" aria-hidden /> Photo {label.toLowerCase()}</Button>
+      {kind === 'kilometrage'
+        ? <Button type="button" className="min-h-11 w-full gap-2 rounded-lg" disabled={busy} onClick={() => camera.current?.click()}><Camera className="size-4 shrink-0" aria-hidden /> Photo {label.toLowerCase()}</Button>
+        : <PhotoSeriesButton kind={kind} disabled={busy} className="min-h-11 w-full gap-2 rounded-lg" onIndex={(files, _seriesKind, onProgress) => onFiles(files, onProgress)}><Camera className="size-4 shrink-0" aria-hidden /> Photos {label.toLowerCase()} en série</PhotoSeriesButton>}
       <Button type="button" variant="outline" className="min-h-11 w-full gap-2 rounded-lg" disabled={busy} onClick={() => importRef.current?.click()}><ImagePlus className="size-4 shrink-0" aria-hidden /> Importer {label.toLowerCase()}</Button>
     </div>}
     {items?.length ? <ul className="mt-3 space-y-2">

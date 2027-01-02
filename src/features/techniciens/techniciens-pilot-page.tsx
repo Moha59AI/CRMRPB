@@ -5,7 +5,9 @@ import { Camera, Navigation, MapPin, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/features/auth/auth-context';
 import { useQuery } from '@tanstack/react-query';
-import { listPilotPhotos, photoKey, uploadPilotPhoto, type PhotoKind } from './photos-intervention-service';
+import { listPilotPhotos, photoKey, uploadPilotPhoto } from './photos-intervention-service';
+import { PhotoSeriesButton } from './photo-series';
+import { uploadPhotoBatch, type PhotoBatchResult } from './photo-series-model';
 import 'leaflet/dist/leaflet.css';
 
 const TILE = 'https://data.geopf.fr/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png';
@@ -27,7 +29,7 @@ function Controls({id,leadId,actorId,workspaceId,phase,onChange}: {
  const [msg,setMsg]=useState('');
  const [sending,setSending]=useState(false);
  const [gps,setGps]=useState(false);
- const input=useRef<HTMLInputElement>(null);
+ const uploadLock=useRef(false);
  const active=useRef<{token:string; inserted:boolean; stopped:boolean; busy:boolean; interval?:number}|null>(null);
  async function remove(token:string) {
    await supabase.from('crm_trip_position').delete().eq('appointment_id',id).eq('share_id',token);
@@ -92,21 +94,23 @@ function Controls({id,leadId,actorId,workspaceId,phase,onChange}: {
    }
    ping(); s.interval=window.setInterval(ping,14000);
  }
- async function ajouter(file:File,kind:PhotoKind){
-  if(!leadId || sending)return;
+ async function ajouter(files:File[],kind:'avant'|'apres',onProgress?: (done:number,total:number)=>void):Promise<PhotoBatchResult>{
+  if(!leadId || sending || uploadLock.current)return {saved:0,failed:files,errors:['Rendez-vous indisponible pour cet envoi.']};
+  uploadLock.current=true;
   stop(false);setGps(false);setSending(true);setMsg('');
   try {
-   await uploadPilotPhoto({workspaceId,appointmentId:id,actorId,kind,file});
-   await photos.refetch();
-   if(kind==='avant'&&phase==='en_route'){
+   const result=await uploadPhotoBatch(files,file=>uploadPilotPhoto({workspaceId,appointmentId:id,actorId,kind,file}),onProgress);
+   await photos.refetch().catch(()=>undefined);
+   if(result.saved>0&&kind==='avant'&&phase==='en_route'){
     try {await setPhase('arrive');} catch {
-     setMsg('Photo ajoutée à la fiche. L’étape est à confirmer avec « Terminé ».');return;
+     setMsg(`${result.saved} photo(s) ajoutée(s). L’étape est à confirmer avec « Terminé ».`);return result;
     }
    }
-   setMsg('Photo ajoutée à la fiche client.');
-  } catch(e){setMsg((e as Error).message);}
-  finally{setSending(false);}
+   setMsg(result.failed.length?`${result.saved}/${files.length} photo(s) ajoutée(s). ${result.failed.length} envoi(s) non confirmé(s).`:`${result.saved} photo(s) ajoutée(s) à la fiche client.`);
+   return result;
+  }finally{uploadLock.current=false;setSending(false);}
  }
+
  async function terminer(){
   setSending(true);stop(false);setGps(false);
   try{
@@ -116,7 +120,7 @@ function Controls({id,leadId,actorId,workspaceId,phase,onChange}: {
   }catch(e){setMsg((e as Error).message);}
   finally{setSending(false);}
  }
- const kind:PhotoKind=phase==='termine'?'apres':'avant';
+ const kind:'avant'|'apres'=phase==='termine'?'apres':'avant';
  const action='min-h-12 w-full rounded-xl bg-primary px-4 py-2 font-semibold text-primary-foreground disabled:opacity-60';
  return <div className="mt-4 space-y-3">
   {!leadId ? <p className="text-sm">Ce rendez-vous n’est pas relié à une fiche client. Aucune photo ne peut être envoyée.</p>
@@ -124,10 +128,8 @@ function Controls({id,leadId,actorId,workspaceId,phase,onChange}: {
     <button type="button" className={action} disabled={sending} onClick={()=>void depart()}>En route</button>
     <p className="text-xs text-muted-foreground">À l’arrêt uniquement. En route essaie aussi de partager ta position pendant le trajet. Tu peux refuser la localisation ou l’arrêter sans changer le statut. Le CRM doit rester au premier plan.</p>
    </>:<>
-    <input ref={input} hidden type="file" accept="image/*" capture="environment" disabled={sending}
-     onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)void ajouter(file,kind);}}/>
-    <button type="button" className={phase==='termine'||!avant?action:'min-h-12 w-full rounded-xl border px-4 py-2'} disabled={sending}
-     onClick={()=>input.current?.click()}><Camera className="mr-2 inline size-5"/>{(kind==='avant'?avant:apres)?'Ajouter une photo':'Prendre les photos'} {kind==='avant'?'avant':'après'}</button>
+    <PhotoSeriesButton kind={kind} className={phase==='termine'||!avant?action:'min-h-12 w-full rounded-xl border px-4 py-2'} variant={phase==='termine'||!avant?'default':'outline'} disabled={sending}
+     onIndex={ajouter}><Camera className="mr-2 inline size-5"/>{(kind==='avant'?avant:apres)?'Ajouter des photos':'Prendre les photos'} {kind==='avant'?'avant':'après'} en série</PhotoSeriesButton>
     {(avant>0||apres>0)&&<p className="text-sm text-muted-foreground">{avant} avant · {apres} après dans la fiche</p>}
     {phase!=='termine'&&avant>0&&<button type="button" className={action} disabled={sending} onClick={()=>void terminer()}>Terminé</button>}
     {phase==='en_route'&&!avant&&<button type="button" className="min-h-11 text-sm underline" disabled={sending} onClick={()=>active.current?stop(true):start()}>{gps||active.current?'Arrêter le partage':'Reprendre le partage GPS'}</button>}
