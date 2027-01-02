@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import {Moon, Baby, Smartphone, Video, VideoOff, Mic, ShieldCheck, Wifi, Check, ArrowLeft, Volume2, VolumeX, AlertTriangle, Link2, Maximize, Heart, Radio, Sun, Monitor} from "lucide-react";
 import {maintainScreen,type AwakeState} from "./awake";
+import {gatherLocalDescription,hasIceCandidates,IceCandidateError} from "./ice";
 import {supabase} from "@/lib/supabase";
 import "./dodo.css";
 type Role="baby"|"parent";
@@ -23,14 +24,6 @@ async function request(payload:Record<string,unknown>):Promise<Signal>{
   if(result.error)throw Object.assign(new Error(result.error),{status:result.status});
   return result;
  }finally{clearTimeout(timeout)}
-}
-async function gather(pc:RTCPeerConnection){
- if(pc.iceGatheringState==="complete")return;
- await new Promise<void>(resolve=>{
-  const done=()=>{clearTimeout(timer);pc.removeEventListener("icegatheringstatechange",change);resolve()};
-  const change=()=>{if(pc.iceGatheringState==="complete")done()};
-  const timer=setTimeout(done,7500);pc.addEventListener("icegatheringstatechange",change);
- });
 }
 export default function Page(){
  const [role,setRole]=useState<Role|null>(null),[camera,setCamera]=useState(true),[front,setFront]=useState(false),[busy,setBusy]=useState(false),[phase,setPhase]=useState("idle"),[error,setError]=useState(""),[muted,setMuted]=useState(false),[level,setLevel]=useState(0),[online,setOnline]=useState(false),[screen,setScreen]=useState(false),[remoteVideo,setRemoteVideo]=useState(false),[elapsed,setElapsed]=useState(0),[dim,setDim]=useState(false),[wake,setWake]=useState<AwakeState>("pending");
@@ -104,10 +97,10 @@ export default function Page(){
   p.onconnectionstatechange=()=>{
    if(!valid())return;
    if(p.connectionState==="connected"){connected.current=true;since.current=0}
-   if(["disconnected","failed","closed"].includes(p.connectionState)){if(!since.current)since.current=Date.now();setOnline(false);setPhase("lost");setError("Flux interrompu. Vérifie la chambre pendant la reconnexion.");navigator.vibrate?.([200,100,200])}
+   if(["disconnected","failed","closed"].includes(p.connectionState)){if(p.connectionState==="failed")retry.current=true;if(!since.current)since.current=Date.now();setOnline(false);setPhase("lost");setError("Flux interrompu. Vérifie la chambre pendant la reconnexion.");navigator.vibrate?.([200,100,200])}
   };
   if(!local.current){
-   const stream=new MediaStream();remote.current=stream;
+   const stream=new MediaStream();remote.current=stream;setRemoteVideo(false);
    p.ontrack=e=>{
     if(!valid())return;
     stream.addTrack(e.track);setRemoteVideo(stream.getVideoTracks().length>0);
@@ -127,15 +120,21 @@ export default function Page(){
        if(params.encodings?.length){params.encodings[0].maxBitrate=520000;await sender.setParameters(params).catch(()=>{})}
      }
    }
-   await p.setLocalDescription(await p.createOffer());await gather(p);
-   return p.localDescription!.toJSON();
+   const sdp=await gatherLocalDescription(p,await p.createOffer());
+   since.current=Date.now();
+   return sdp;
  }
  async function accept(g:number,offer:RTCSessionDescriptionInit,version:number){
+   if(!hasIceCandidates(offer.sdp))throw new IceCandidateError("Le téléphone bébé n’a transmis aucune adresse réseau. Reconnexion en cours.");
    const p=makePeer(g);
-   await p.setRemoteDescription(offer);await p.setLocalDescription(await p.createAnswer());await gather(p);
+   await p.setRemoteDescription(offer);
+   const sdp=await gatherLocalDescription(p,await p.createAnswer());
    if(g!==alive.current)return;
-   const result=await request({action:"answer",...ticket.current,epoch:version,sdp:p.localDescription!.toJSON()});
-   if(g===alive.current&&result.ok)epoch.current=version;
+   const result=await request({action:"answer",...ticket.current,epoch:version,sdp});
+   if(g===alive.current){
+    if(result.ok){epoch.current=version;since.current=Date.now()}
+    else{retry.current=true;throw new IceCandidateError("La connexion a changé pendant la tentative. Reconnexion en cours.")}
+   }
  }
  function poll(g:number){
   let lastOK=Date.now(),lastMedia=Date.now(),frames=-1,packets=-1,lastPackets=Date.now(),wasOffline=false;
@@ -158,10 +157,11 @@ export default function Page(){
      if(!current())return;epoch.current=r.epoch;retry.current=false;return;
     }
     if(!baby&&j.offer){
-      retry.current=false;setPhase("connecting");setOnline(false);
+      epoch.current=j.epoch;retry.current=false;setPhase("connecting");setOnline(false);
       await accept(g,j.offer,j.epoch);lastMedia=lastPackets=Date.now();packets=frames=-1;return;
     }
     if(baby&&j.answer&&!answered.current&&pc.current){
+      if(!hasIceCandidates(j.answer.sdp)){retry.current=true;warn("Le téléphone parent n’a transmis aucune adresse réseau. Reconnexion en cours.");return}
       setPhase("connecting");
       await pc.current.setRemoteDescription(j.answer);
       if(!current())return;answered.current=true;since.current=Date.now();
@@ -193,11 +193,12 @@ export default function Page(){
       connected.current=true;since.current=0;setOnline(true);setPhase("connected");setError("");
     }else if(!baby||answered.current){
       if(!since.current)since.current=now;
-      if(now-since.current>14000){retry.current=true;warn("Signal perdu. Reconnexion automatique en cours.")}
+      if(now-since.current>22000){retry.current=true;warn("Signal perdu. Reconnexion automatique en cours. Si cela persiste, essaie les deux appareils sur le même Wi-Fi.")}
       else if(connected.current)warn("Reprise du flux en cours. Vérifie la chambre.");
     }
    }catch(reason){const e=reason as Error & {status?:number};
      if(!current())return;
+     if(e instanceof IceCandidateError){retry.current=true;warn(e.message);return}
      if(e.message==="Statistiques indisponibles"){retry.current=true;warn("Flux non vérifiable. Reconnexion en cours.")}
      if(Date.now()-lastOK>7500||e.status)warn(e.status?e.message:"Réseau indisponible. Nouvelle tentative automatique.");
      if(e.status===403||e.status===404){setEnded(true);stopPoll.current();const old=pc.current;pc.current=null;old?.close();local.current?.getTracks().forEach(t=>t.stop());return}
@@ -230,7 +231,8 @@ export default function Page(){
  async function startBaby(){setError("");setBusy(true);const generation=++alive.current;const newRoom=hex(),key=hex();try{
   if(!navigator.mediaDevices?.getUserMedia)throw new Error("Ouvre le CRM dans Safari ou Chrome avec les permissions caméra et micro.");
   const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:false,autoGainControl:true},video:camera?{facingMode:front?"user":"environment",width:{ideal:640},height:{ideal:480},frameRate:{ideal:12,max:15}}:false});if(generation!==alive.current){s.getTracks().forEach(t=>t.stop());return}local.current=s;
-  const sdp=await offerFor(generation);if(generation!==alive.current)return;
+  let sdp:RTCSessionDescriptionInit;
+  try{sdp=await offerFor(generation)}catch(e){if(!(e instanceof IceCandidateError)||generation!==alive.current)throw e;sdp=await offerFor(generation)}
   if(generation!==alive.current)return;await request({action:"create",room:newRoom,key,epoch:1,sdp});if(generation!==alive.current)return;ticket.current={room:newRoom,key,role:"baby"};setPhase("waiting");meterStream(s);poll(generation)
  }catch(reason){const e=reason as Error & {status?:number};if(generation!==alive.current)return;cleanup(false);setError(e.name==="NotAllowedError"?"Autorise le microphone et la caméra dans ton navigateur, puis réessaie.":e.message||"Impossible de démarrer");setPhase("idle")}finally{setBusy(false)}}
  async function join(){
@@ -243,7 +245,10 @@ export default function Page(){
    const j=await request({action:"join",room:id,key,epoch:1});if(generation!==alive.current)return;
    ticket.current={room:id,key,role:"parent"};epoch.current=j.epoch;
    setPhase("connecting");
-   if(j.offer)await accept(generation,j.offer,j.epoch);
+   if(j.offer){try{await accept(generation,j.offer,j.epoch)}catch(e){
+    if(!(e instanceof IceCandidateError)||generation!==alive.current)throw e;
+    retry.current=true;setPhase("lost");setOnline(false);setError(e.message);
+   }}
    if(generation===alive.current)poll(generation);
   }catch(reason){const e=reason as Error & {status?:number};if(generation!==alive.current)return;cleanup(!!ticket.current.room);setPhase("idle");setError(e.message||"Connexion impossible")}finally{if(generation===alive.current||!ticket.current.room)setBusy(false)}}
  async function toggleAudio(){if(!video.current)return;video.current.muted=!muted;setMuted(!muted);if(muted){try{await video.current.play();setSoundBlocked(false);await ctx.current?.resume();setError("")}catch{setError("Impossible de lire le son. Vérifie ton navigateur.")}}}
@@ -266,6 +271,7 @@ export default function Page(){
  <div className={"status "+(phase==="lost"?"danger":live?"live":"")}><i/>{status}<span>{String(Math.floor(elapsed/60)).padStart(2,"0")}:{String(elapsed%60).padStart(2,"0")}</span></div>
  {!isBaby&&soundBlocked&&<button className="primary" onClick={enableSound}>Réactiver la lecture et le son</button>}
  {phase==="lost"&&<div role="alert" className="error"><AlertTriangle size={19}/>{error||"Vérifie la chambre."}</div>}
+ {phase==="lost"&&!ended&&<button className="primary" disabled={busy} onClick={manualRetry}>Relancer le flux</button>}
  <div className={"awake "+wake} role="status">
  {wake==="active"?<><Monitor size={17}/>Écran maintenu allumé · garde Dodo ouvert</>:wake==="pending"?<>Maintien de l’écran en cours…</>:<>
  <div><AlertTriangle size={18}/><strong>La mise en veille reste possible</strong></div>
@@ -293,7 +299,6 @@ export default function Page(){
  {isBaby&&phase==="waiting"&&<div className="pair"><b>Connexion du parent</b><p>Sur le second téléphone, ouvre le CRM avec ton compte, puis choisis Personnel → Babyphone → Téléphone parent.</p></div>}
  {!isBaby&&<div className="button-row"><button onClick={enableSound}><Volume2 size={18}/> Activer le son</button><button onClick={toggleAudio}>{muted?<VolumeX size={18}/>:<Volume2 size={18}/>} {muted?"Réactiver":"Couper le son"}</button></div>}
  {isBaby&&<button className="secondary" onClick={()=>setDim(!dim)}>{dim?<Sun size={18}/>:<Moon size={18}/>} {dim?"Éclaircir l’écran":"Assombrir l’écran"}</button>}
- {phase==="lost"&&!ended&&<button className="primary" disabled={busy} onClick={manualRetry}>Relancer le flux</button>}
  <button className="stop" onClick={reset}>{isBaby?"Arrêter la surveillance":"Quitter l’écoute"}</button>
  <p className="session-note">Laisse Dodo au premier plan sur les deux appareils. Ne verrouille pas les écrans.</p>
  </>}
