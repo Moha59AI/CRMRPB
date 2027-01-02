@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { CircleMarker, MapContainer, TileLayer, Tooltip } from 'react-leaflet';
-import { Camera, Navigation, MapPin, ShieldCheck } from 'lucide-react';
+import { Camera, ImagePlus, Navigation, MapPin, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/features/auth/auth-context';
 import { useQuery } from '@tanstack/react-query';
@@ -30,6 +30,9 @@ function Controls({id,leadId,actorId,workspaceId,phase,onChange}: {
  const [sending,setSending]=useState(false);
  const [gps,setGps]=useState(false);
  const uploadLock=useRef(false);
+ const cameraInput=useRef<HTMLInputElement>(null);
+ const galleryInput=useRef<HTMLInputElement>(null);
+ const nativeKind=useRef<'avant'|'apres'>('avant');
  const active=useRef<{token:string; inserted:boolean; stopped:boolean; busy:boolean; interval?:number}|null>(null);
  async function remove(token:string) {
    await supabase.from('crm_trip_position').delete().eq('appointment_id',id).eq('share_id',token);
@@ -128,8 +131,16 @@ function Controls({id,leadId,actorId,workspaceId,phase,onChange}: {
     <button type="button" className={action} disabled={sending} onClick={()=>void depart()}>En route</button>
     <p className="text-xs text-muted-foreground">À l’arrêt uniquement. En route essaie aussi de partager ta position pendant le trajet. Tu peux refuser la localisation ou l’arrêter sans changer le statut. Le CRM doit rester au premier plan.</p>
    </>:<>
-    <PhotoSeriesButton kind={kind} className={phase==='termine'||!avant?action:'min-h-12 w-full rounded-xl border px-4 py-2'} variant={phase==='termine'||!avant?'default':'outline'} disabled={sending}
-     onIndex={ajouter}><Camera className="mr-2 inline size-5"/>{(kind==='avant'?avant:apres)?'Ajouter des photos':'Prendre les photos'} {kind==='avant'?'avant':'après'} en série</PhotoSeriesButton>
+    <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden disabled={sending} aria-label={`Appareil photo ${kind==='avant'?'avant':'après'}`}
+      onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)void ajouter([file],nativeKind.current);}} />
+    <input ref={galleryInput} type="file" accept="image/*" multiple hidden disabled={sending} aria-label={`Galerie ${kind==='avant'?'avant':'après'}`}
+      onChange={event=>{const files=Array.from(event.currentTarget.files??[]);event.currentTarget.value='';if(files.length)void ajouter(files,nativeKind.current);}} />
+    <button type="button" className={phase==='termine'||!avant?action:'min-h-12 w-full rounded-xl border px-4 py-2'} disabled={sending}
+      onClick={()=>{nativeKind.current=kind;cameraInput.current?.click();}}><Camera className="mr-2 inline size-5"/>{(kind==='avant'?avant:apres)?'Ajouter une photo':'Prendre une photo'} {kind==='avant'?'avant':'après'}</button>
+    <PhotoSeriesButton kind={kind} className="min-h-12 w-full rounded-xl" variant="outline" disabled={sending}
+     onIndex={ajouter}><Camera className="mr-2 inline size-5"/>Photos {kind==='avant'?'avant':'après'} en série</PhotoSeriesButton>
+    <button type="button" className="min-h-12 w-full rounded-xl border px-4 py-2" disabled={sending}
+      onClick={()=>{nativeKind.current=kind;galleryInput.current?.click();}}><ImagePlus className="mr-2 inline size-5"/>Importer {kind==='avant'?'avant':'après'}</button>
     {(avant>0||apres>0)&&<p className="text-sm text-muted-foreground">{avant} avant · {apres} après dans la fiche</p>}
     {phase!=='termine'&&avant>0&&<button type="button" className={action} disabled={sending} onClick={()=>void terminer()}>Terminé</button>}
     {phase==='en_route'&&!avant&&<button type="button" className="min-h-11 text-sm underline" disabled={sending} onClick={()=>active.current?stop(true):start()}>{gps||active.current?'Arrêter le partage':'Reprendre le partage GPS'}</button>}

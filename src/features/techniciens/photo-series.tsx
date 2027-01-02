@@ -216,7 +216,10 @@ export function PhotoSeriesButton({ kind, disabled, className, variant, children
     setDiscard(false);
     isOpen.current = true;
     setOpen(true);
-    void startCamera();
+    // Open the dialog first. On iOS, requesting the stream while its video
+    // is still mounting/hidden can produce a stalled or black preview.
+    // The start button is a separate, explicit camera activation gesture.
+    setCameraState('paused');
   }
 
   async function indexSeries() {
@@ -271,12 +274,12 @@ export function PhotoSeriesButton({ kind, disabled, className, variant, children
           <DialogDescription>Prends tous les clichés, puis indexe la série en une fois dans ce rendez-vous.</DialogDescription>
         </DialogHeader>
         <div className="relative flex min-h-32 items-center justify-center overflow-hidden rounded-xl bg-black">
-          <video ref={bindVideo} autoPlay muted playsInline aria-label="Aperçu caméra" className={`w-full max-h-[43dvh] object-contain ${cameraState !== 'live' ? 'hidden' : ''}`}
+          <video ref={bindVideo} autoPlay muted playsInline aria-label="Aperçu caméra" className="w-full max-h-[43dvh] min-h-32 object-contain"
             onPlaying={event => setReady(!!event.currentTarget.videoWidth && !!event.currentTarget.videoHeight)}
             onLoadedData={event => setReady(!!event.currentTarget.videoWidth && !!event.currentTarget.videoHeight)}
             onPause={() => setReady(false)} />
-          {cameraState === 'opening' && <p role="status" className="flex items-center gap-2 p-4 text-sm text-white"><Loader2 className="size-5 animate-spin" aria-hidden /> Ouverture de la caméra…</p>}
-          {(cameraState === 'unavailable' || cameraState === 'paused') && <p className="px-4 py-6 text-center text-sm text-white">{saving ? 'Indexation de la série…' : cameraState === 'unavailable' ? 'Aperçu caméra indisponible' : 'Caméra en pause'}</p>}
+          {cameraState === 'opening' && <p role="status" className="absolute inset-0 flex items-center justify-center gap-2 bg-black/70 p-4 text-sm text-white"><Loader2 className="size-5 animate-spin" aria-hidden /> Ouverture de la caméra…</p>}
+          {(cameraState === 'unavailable' || cameraState === 'paused') && <p className="absolute inset-0 flex items-center justify-center bg-black/70 px-4 py-6 text-center text-sm text-white">{saving ? 'Indexation de la série…' : cameraState === 'unavailable' ? 'Aperçu caméra indisponible' : 'Caméra en série prête à activer'}</p>}
           <span className="absolute left-2 top-2 rounded-full bg-black/70 px-3 py-1 text-xs font-semibold text-white" role="status">{frames.length} / {PHOTO_SERIES_MAX} clichés</span>
         </div>
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>{savedCount ? `${savedCount} déjà indexée(s) · ` : ''}{frames.length} en attente</span>{full && <span>Limite atteinte</span>}</div>
@@ -292,7 +295,7 @@ export function PhotoSeriesButton({ kind, disabled, className, variant, children
         {cameraState === 'live' && <Button type="button" size="lg" className="min-h-12 w-full gap-2 rounded-xl" disabled={!ready || capturing || saving || full || !!disabled} onClick={() => void takePhoto()}>
           {capturing ? <Loader2 className="size-5 animate-spin" aria-hidden /> : <Camera className="size-5" aria-hidden />} Prendre une photo
         </Button>}
-        {!saving && cameraState !== 'live' && cameraState !== 'opening' && <Button type="button" className="min-h-11 w-full gap-2" disabled={full || !!disabled} onClick={() => void startCamera()}><RotateCcw className="size-4" aria-hidden /> Réactiver la caméra</Button>}
+        {!saving && cameraState !== 'live' && cameraState !== 'opening' && <Button type="button" className="min-h-11 w-full gap-2" disabled={full || !!disabled} onClick={() => void startCamera()}><RotateCcw className="size-4" aria-hidden /> Activer la caméra en série</Button>}
         {!saving && <div className="grid grid-cols-2 gap-2">
           <Button type="button" variant="outline" className="min-h-11 gap-1 px-2 text-xs" disabled={full || capturing || !!disabled} onClick={() => { stopCamera(); setReady(false); setCameraState('paused'); cameraInput.current?.click(); }}><Camera className="size-4 shrink-0" aria-hidden /> Appareil photo</Button>
           <Button type="button" variant="outline" className="min-h-11 gap-1 px-2 text-xs" disabled={full || capturing || !!disabled} onClick={() => { stopCamera(); setReady(false); setCameraState('paused'); importInput.current?.click(); }}><ImagePlus className="size-4 shrink-0" aria-hidden /> Galerie</Button>

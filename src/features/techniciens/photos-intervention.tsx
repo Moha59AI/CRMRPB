@@ -205,11 +205,12 @@ function PhotoGroup({ kind, items, photoError, canUpload, busy, onFiles, opening
     </div>
     {kind === 'kilometrage' && <p className="mb-2 text-xs text-muted-foreground">Photographie le compteur lisible. Le kilométrage saisi reste inchangé.</p>}
     {canUpload && <div className="space-y-2">
-      {kind === 'kilometrage' && <input ref={camera} type="file" accept="image/*" capture="environment" hidden disabled={busy} aria-label={`Appareil photo ${label.toLowerCase()}`} onChange={changed} />}
+      {/* The native camera must stay available outside any dialog and without a
+          getUserMedia permission request, including in an installed iOS web app. */}
+      <input ref={camera} type="file" accept="image/*" capture="environment" hidden disabled={busy} aria-label={`Appareil photo ${label.toLowerCase()}`} onChange={changed} />
       <input ref={importRef} type="file" accept="image/*" multiple hidden disabled={busy} aria-label={`Importer photos ${label.toLowerCase()}`} onChange={changed} />
-      {kind === 'kilometrage'
-        ? <Button type="button" className="min-h-11 w-full gap-2 rounded-lg" disabled={busy} onClick={() => camera.current?.click()}><Camera className="size-4 shrink-0" aria-hidden /> Photo {label.toLowerCase()}</Button>
-        : <PhotoSeriesButton kind={kind} disabled={busy} className="min-h-11 w-full gap-2 rounded-lg" onIndex={(files, _seriesKind, onProgress) => onFiles(files, onProgress)}><Camera className="size-4 shrink-0" aria-hidden /> Photos {label.toLowerCase()} en série</PhotoSeriesButton>}
+      <Button type="button" className="min-h-11 w-full gap-2 rounded-lg" disabled={busy} onClick={() => camera.current?.click()}><Camera className="size-4 shrink-0" aria-hidden /> Photo {label.toLowerCase()}</Button>
+      {kind !== 'kilometrage' && <PhotoSeriesButton kind={kind} disabled={busy} variant="outline" className="min-h-11 w-full gap-2 rounded-lg" onIndex={(files, _seriesKind, onProgress) => onFiles(files, onProgress)}><Camera className="size-4 shrink-0" aria-hidden /> Photos {label.toLowerCase()} en série</PhotoSeriesButton>}
       <Button type="button" variant="outline" className="min-h-11 w-full gap-2 rounded-lg" disabled={busy} onClick={() => importRef.current?.click()}><ImagePlus className="size-4 shrink-0" aria-hidden /> Importer {label.toLowerCase()}</Button>
     </div>}
     {items?.length ? <ul className="mt-3 space-y-2">

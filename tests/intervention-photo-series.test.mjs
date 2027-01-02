@@ -73,3 +73,21 @@ test('la fiche et le planning utilisent le même composant, kilométrage sépar�
   assert.match(pilot, /result.saved>0&&kind==='avant'&&phase==='en_route'/);
   assert.match(pilot, /uploadPilotPhoto\(\{workspaceId,appointmentId:id,actorId,kind,file\}\)/);
 });
+
+test('la caméra native reste directement accessible avant/après, même sans permission caméra web', async () => {
+  const view = await read('src/features/techniciens/photos-intervention.tsx');
+  const pilot = await read('src/features/techniciens/techniciens-pilot-page.tsx');
+  const camera = await read('src/features/techniciens/photo-series.tsx');
+  assert.match(view, /<input ref=\{camera\} type="file" accept="image\/\*" capture="environment"/);
+  assert.match(view, /onClick=\{\(\) => camera\.current\?\.click\(\)\}/);
+  assert.match(view, /kind !== 'kilometrage' && <PhotoSeriesButton/);
+  assert.match(pilot, /<input ref=\{cameraInput\} type="file" accept="image\/\*" capture="environment"/);
+  assert.match(pilot, /nativeKind\.current=kind;cameraInput\.current\?\.click\(\)/);
+  assert.match(pilot, /<input ref=\{galleryInput\} type="file" accept="image\/\*" multiple/);
+  assert.match(pilot, /ajouter\(\[file\],nativeKind\.current\)/);
+  const open = camera.split('function openSeries()')[1].split('async function indexSeries()')[0];
+  assert.doesNotMatch(open, /startCamera\(\)/);
+  assert.match(camera, /onClick=\{\(\) => void startCamera\(\)\}/);
+  assert.match(camera, /autoPlay muted playsInline/);
+  assert.doesNotMatch(camera, /cameraState !== 'live' \? 'hidden'/);
+});
